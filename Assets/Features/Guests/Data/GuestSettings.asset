@@ -26,7 +26,22 @@ MonoBehaviour:
   maxBreakSeconds: 8
   queuePatienceSeconds: 25
   roomPatienceSeconds: 60
-  waitSecondsPerStar: 8
-  starsPerMissedNeed: 1
+  patienceGraceSeconds: 10
+  patienceLimitSeconds: 30
+  unitFloor: 0.25
+  waveFloor: 0.4
+  needWeights: []
+  starThresholds:
+  - 0.4
+  - 0.55
+  - 0.7
+  - 0.8
+  - 0.9
   moneyPerRequest: 15
-  reputationByStars: ffffffff00000000010000000200000003000000
+  reputationPerGuestByStars:
+  - 0.25
+  - 0.75
+  - 1.5
+  - 2.25
+  - 3
+  perfectStayBonus: 0.25
