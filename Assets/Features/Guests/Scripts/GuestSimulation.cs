@@ -37,8 +37,10 @@ public interface IGuestRoutes
 // Every guest has three basic needs: a room, food and drinks. Once the window closes nobody starts anything new:
 // guests resting or still waiting for a room leave, those already on their way to a service, in line or being served
 // finish it and then walk to the harbor. The wave is over once the last guest got there.
-// A guest who waits too long leaves unhappy. Every guest rates the stay by how long they waited in total
-// and by the basic needs left unmet.
+// A guest who waits too long leaves unhappy.
+// Satisfaction is judged per unit of need, not per guest: each request a guest starts being served for counts
+// by how long they waited for it, one given up on counts at the unit floor (see WaveSatisfaction).
+// It builds up quietly and is read once the wave is complete.
 // Holds no Unity objects, so it runs in tests.
 public class GuestSimulation : IWaveRequests
 {
@@ -101,12 +103,23 @@ public class GuestSimulation : IWaveRequests
         }
     }
 
-    // Average stars of the guests who left so far, 0 before anyone did.
-    public float AverageRating => Data.ratedGuests > 0 ? Data.ratingSum / Data.ratedGuests : 0f;
-    public int RatedGuests => Data.ratedGuests;
+    // Units of need judged so far, a couple's meal counts twice.
+    public int SatisfactionUnits => Data.satisfactionUnits;
 
-    // Reputation the ratings so far are worth, can be negative.
-    public int ReputationChange => Data.reputationChange;
+    // The wave's satisfaction from 0 to 1, never below the wave floor. Meant for the wave results only.
+    public float Satisfaction => WaveSatisfaction.WaveScore(settings, Data.satisfactionSum, Data.satisfactionWeight);
+
+    // Stars the wave earns, 1 to 5.
+    public int Stars => WaveSatisfaction.Stars(settings, Satisfaction);
+
+    // Every unit was served within the grace.
+    public bool IsPerfectStay => Data.satisfactionUnits > 0 && WaveSatisfaction.IsPerfect(Satisfaction);
+
+    // Reputation the wave gives by its stars, for the guests who came.
+    public int Reputation => WaveSatisfaction.Reputation(settings, Data.arrived, Satisfaction);
+
+    // Satisfaction per need, in the order needs were first judged.
+    public IReadOnlyList<NeedSatisfaction> NeedSatisfactions => Data.needs;
 
     // Guests waiting for a room or in a queue.
     public int Waiting
@@ -159,15 +172,16 @@ public class GuestSimulation : IWaveRequests
     // Guests still walking there do not count, only those who are there.
     public float GetLoad(string buildingKey) => loads.TryGetValue(buildingKey, out float load) ? load : 0f;
 
-    // The wave ended, everyone still here checks out. Only guests still waiting leave unhappy.
-    // Guests already walking out were rated when they left.
+    // The wave ended, everyone still here checks out. Only guests still waiting leave unhappy,
+    // what they waited for counts at the unit floor. Guests already walking out were counted when they left.
     public void CheckOutEveryone()
     {
         foreach (GuestData guest in Data.guests)
         {
             if (guest.state == GuestState.Left || guest.state == GuestState.Leaving) continue;
             bool waiting = guest.state == GuestState.WaitingForRoom || guest.state == GuestState.Queued;
-            Rate(guest, !waiting);
+            if (waiting) GiveUp(guest);
+            Count(guest, !waiting);
         }
         Data.guests.Clear();
         loads.Clear();
@@ -277,6 +291,7 @@ public class GuestSimulation : IWaveRequests
             {
                 Add(roomUse, room, guest.People);
                 waitingForRoom -= guest.People;
+                Judge(BuildingCategory.Rooms, guest.timer, guest.People);
                 guest.room = room;
                 Meet(guest, GuestNeeds.Accommodation);
                 MakeRequests(guest);
@@ -285,7 +300,6 @@ public class GuestSimulation : IWaveRequests
             }
 
             guest.timer += seconds;
-            guest.waited += seconds;
             if (guest.timer >= settings.roomPatienceSeconds) Leave(guest, false);
         }
     }
@@ -439,6 +453,7 @@ public class GuestSimulation : IWaveRequests
             {
                 Add(inService, guest.building, guest.People);
                 Add(inQueue, guest.building, -guest.People);
+                Judge(guest.current, guest.timer, guest.People);
                 guest.state = GuestState.InService;
                 guest.timer = settings.serviceSeconds;
                 continue;
@@ -446,7 +461,6 @@ public class GuestSimulation : IWaveRequests
 
             queueStuck.Add(guest.building);
             guest.timer += seconds;
-            guest.waited += seconds;
             if (guest.timer >= settings.queuePatienceSeconds) Leave(guest, false);
         }
     }
@@ -531,14 +545,15 @@ public class GuestSimulation : IWaveRequests
         }
     }
 
-    // Checks the party out and takes their rating, then they walk back to the harbor
-    // from their room, or from the building they queued or were served at.
-    // Guests who never got a room are at the harbor already.
+    // Checks the party out, then they walk back to the harbor from their room, or from the building they
+    // queued or were served at. Guests who never got a room are at the harbor already.
+    // Leaving unhappy means giving up on what they waited for, which counts at the unit floor.
     private void Leave(GuestData guest, bool happy)
     {
         string at = guest.state == GuestState.Queued || guest.state == GuestState.InService ? guest.building : guest.room;
         bool atHarbor = guest.state == GuestState.WaitingForRoom;
-        Rate(guest, happy);
+        if (!happy) GiveUp(guest);
+        Count(guest, happy);
 
         guest.room = null;
         guest.building = null;
@@ -546,19 +561,33 @@ public class GuestSimulation : IWaveRequests
         else StartWalk(guest, at, GuestState.Leaving);
     }
 
-    // Stars lost to all their waiting and to unmet needs, 1 star if they gave up. Each guest of a couple rates.
-    private void Rate(GuestData guest, bool happy)
+    private void Count(GuestData guest, bool happy)
     {
-        int people = guest.People;
-        if (happy) Data.happyGuests += people;
-        else Data.unhappyGuests += people;
-
-        float stars = happy ? settings.RatingFor(guest.waited, GuestNeedsInfo.CountMissing(guest.met)) : 1f;
-        Data.ratingSum += stars * people;
-        Data.ratedGuests += people;
-        Data.reputationChange += settings.ReputationFor(stars) * people;
-
+        if (happy) Data.happyGuests += guest.People;
+        else Data.unhappyGuests += guest.People;
         guest.state = GuestState.Left;
+    }
+
+    // The need the guest was waiting for counts at the unit floor.
+    private void GiveUp(GuestData guest)
+    {
+        if (guest.state == GuestState.WaitingForRoom) Judge(BuildingCategory.Rooms, float.MaxValue, guest.People);
+        else if (guest.state == GuestState.Queued) Judge(guest.current, float.MaxValue, guest.People);
+    }
+
+    // One unit of need per guest, scored by how long it was waited for.
+    private void Judge(BuildingCategory category, float waitedSeconds, int units)
+    {
+        float score = WaveSatisfaction.UnitScore(settings, waitedSeconds);
+        float weight = settings.WeightFor(category);
+        Data.satisfactionSum += score * weight * units;
+        Data.satisfactionWeight += weight * units;
+        Data.satisfactionUnits += units;
+
+        NeedSatisfaction need = Data.needs.Find(n => n.category == category);
+        if (need == null) Data.needs.Add(need = new NeedSatisfaction { category = category });
+        need.sum += score * units;
+        need.units += units;
     }
 
     // Optional services in the order they are rolled for, so a loaded wave rolls the same way.

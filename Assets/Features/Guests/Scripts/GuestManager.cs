@@ -185,15 +185,8 @@ public class GuestManager : MonoBehaviour
     // Every guest's rating is worth some reputation, the wave gives or takes their sum.
     private void PayReputation(GuestSimulation simulation)
     {
-        long change = simulation.ReputationChange;
-        ResourceManager resources = ResourceManager.Instance;
-
-        if (change > 0) resources.Add(ResourceType.Reputation, change);
-        else if (change < 0)
-        {
-            long loss = Math.Min(-change, resources.GetAmount(ResourceType.Reputation));
-            if (loss > 0) resources.TrySpend(ResourceType.Reputation, loss);
-        }
+        int reputation = simulation.Reputation;
+        if (reputation > 0) ResourceManager.Instance.Add(ResourceType.Reputation, reputation);
     }
 
     private void Load()

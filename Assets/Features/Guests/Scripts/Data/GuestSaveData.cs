@@ -39,6 +39,22 @@ public static class GuestNeedsInfo
         }
     }
 
+    // Name of what guests asked a service building for, as the wave results list it.
+    public static string ServiceName(BuildingCategory category)
+    {
+        switch (category)
+        {
+            case BuildingCategory.Rooms: return "Ubytovanie";
+            case BuildingCategory.Food: return "Jedlo";
+            case BuildingCategory.Drinks: return "Nápoje";
+            case BuildingCategory.Pool: return "Bazén";
+            case BuildingCategory.Spa: return "Wellness";
+            case BuildingCategory.Tennis: return "Tenis";
+            case BuildingCategory.Activities: return "Aktivity";
+            default: return category.ToString();
+        }
+    }
+
     // How many of the basic needs are missing.
     public static int CountMissing(GuestNeeds met)
     {
@@ -104,15 +120,12 @@ public class GuestData
     //Services still to ask for, in order
     public List<BuildingCategory> requests = new List<BuildingCategory>();
 
-    //Seconds waited, rested, still to be served or still to walk, depending on the state
+    //Seconds waited for the current need, rested, still to be served or still to walk, depending on the state
     public float timer;
 
     //Where the current walk started, a building key or the harbor, and how long the whole walk takes
     public string from;
     public float walkSeconds;
-
-    //All seconds spent waiting so far, for a room and in queues, what the rating is made of
-    public float waited;
 
     //Basic needs met so far, a room on arrival, then food and drinks when served
     public GuestNeeds met;
@@ -147,14 +160,27 @@ public class GuestWaveData
     public int happyGuests;
     public int unhappyGuests;
 
-    //Stars of every guest who left, summed, and how many rated
-    public float ratingSum;
-    public int ratedGuests;
+    //Satisfaction of every unit of need judged so far, weighted, and the weights. One served or given up
+    //request of one guest is a unit, so a couple's meal is two
+    public float satisfactionSum;
+    public float satisfactionWeight;
+    public int satisfactionUnits;
 
-    //Reputation the ratings earned so far, given when the wave ends
-    public int reputationChange;
+    //The same per need, for the wave results
+    public List<NeedSatisfaction> needs = new List<NeedSatisfaction>();
 
     public List<GuestData> guests = new List<GuestData>();
+}
+
+// Satisfaction of one need over a wave: its units' scores summed and how many there were.
+[Serializable]
+public class NeedSatisfaction
+{
+    public BuildingCategory category;
+    public float sum;
+    public int units;
+
+    public float Average => units > 0 ? sum / units : 0f;
 }
 
 // Guests of all running waves, written to application.persistentDataPath as json.

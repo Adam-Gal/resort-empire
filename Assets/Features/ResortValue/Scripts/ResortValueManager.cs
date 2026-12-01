@@ -51,9 +51,9 @@ public class ResortValueManager : MonoBehaviour
 
     private void OnGuestsFinished(GuestSimulation guests)
     {
-        if (guests.RatedGuests == 0) return;
+        if (guests.SatisfactionUnits == 0) return;
 
-        GuestScore = settings.ScoreAfterWave(GuestScore, guests.AverageRating);
+        GuestScore = settings.ScoreAfterWave(GuestScore, guests.Stars);
         Save();
         Recalculate();
     }
