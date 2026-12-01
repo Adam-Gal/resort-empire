@@ -2,12 +2,14 @@ using System.Collections.Generic;
 using System.Globalization;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 // The wave results, shown once a wave is complete: how satisfied its guests were, as a percentage and stars,
 // a perfect stay when every need was served without waiting, how each need fared and what the wave earned.
 // The satisfaction is never shown during the wave, this is where the player first sees it.
-// Waves ending on several islands at once are shown one after another.
+// Nothing is paid until the player claims the reward here. Rewards of several waves, or ones left unclaimed
+// when the game was closed, are shown one after another.
 public class WaveResultsPopup : MonoBehaviour
 {
     //Backdrop and dialog, hidden while no results are shown
@@ -33,7 +35,14 @@ public class WaveResultsPopup : MonoBehaviour
 
     [SerializeField] private TMP_Text reputationText;
     [SerializeField] private TMP_Text coinsText;
-    [SerializeField] private Button closeButton;
+
+    //Shown when the guaranteed minimum paid more than the wave earned
+    [SerializeField] private GameObject guaranteedNote;
+
+    //Pays the reward and shows the next one
+    [FormerlySerializedAs("closeButton")]
+    [SerializeField] private Button claimButton;
+    [SerializeField] private TMP_Text claimLabel;
 
     [System.Serializable]
     public class NeedCell
@@ -43,30 +52,39 @@ public class WaveResultsPopup : MonoBehaviour
         public TMP_Text share;
     }
 
-    private readonly Queue<GuestSimulation> pending = new Queue<GuestSimulation>();
+    private readonly Queue<WaveReward> pending = new Queue<WaveReward>();
     private readonly List<GameObject> cells = new List<GameObject>();
+    private WaveReward shown;
     private bool showing;
 
     private void Awake()
     {
         if (popupRoot != null) popupRoot.SetActive(false);
         if (needCellTemplate != null && needCellTemplate.root != null) needCellTemplate.root.SetActive(false);
-        if (closeButton != null) closeButton.onClick.AddListener(OnCloseClicked);
+        if (claimButton != null) claimButton.onClick.AddListener(OnClaimClicked);
+        if (claimLabel != null) claimLabel.text = "Prevziať";
     }
 
     private void Start()
     {
-        if (GuestManager.Instance != null) GuestManager.Instance.GuestsFinished += OnGuestsFinished;
+        RewardManager rewards = RewardManager.Instance;
+        if (rewards == null) return;
+
+        rewards.RewardAdded += OnRewardAdded;
+
+        // Rewards left unclaimed when the game was closed come back first.
+        foreach (WaveReward reward in rewards.Pending) pending.Enqueue(reward);
+        if (!showing) ShowNext();
     }
 
     private void OnDestroy()
     {
-        if (GuestManager.Instance != null) GuestManager.Instance.GuestsFinished -= OnGuestsFinished;
+        if (RewardManager.Instance != null) RewardManager.Instance.RewardAdded -= OnRewardAdded;
     }
 
-    private void OnGuestsFinished(GuestSimulation guests)
+    private void OnRewardAdded(WaveReward reward)
     {
-        pending.Enqueue(guests);
+        pending.Enqueue(reward);
         if (!showing) ShowNext();
     }
 
@@ -82,34 +100,30 @@ public class WaveResultsPopup : MonoBehaviour
 
         showing = true;
         if (confetti != null) confetti.Clear();
-        GuestSimulation guests = pending.Dequeue();
-        Show(guests);
-        if (closeButton != null) closeButton.interactable = true;
+        shown = pending.Dequeue();
+        Show(shown);
+        if (claimButton != null) claimButton.interactable = true;
         if (popupRoot != null) popupRoot.SetActive(true);
-        if (guests.IsPerfectStay && confetti != null)
+        if (shown.perfectStay && confetti != null)
             confetti.Play(perfectBadge != null ? (RectTransform)perfectBadge.transform : null);
     }
 
-    private void Show(GuestSimulation guests)
+    private void Show(WaveReward reward)
     {
-        GuestWaveData data = guests.Data;
-        float score = guests.Satisfaction;
-
-        if (titleText != null) titleText.text = $"Vlna {data.waveNumber} dokončená";
+        if (titleText != null) titleText.text = $"Vlna {reward.waveNumber} dokončená";
         if (islandText != null)
-            islandText.text = IslandProgress.Instance != null ? IslandProgress.Instance.GetIslandName(data.islandId) : data.islandId;
-        if (scoreText != null) scoreText.text = $"Spokojnosť hostí {Percent(score)}";
+            islandText.text = IslandProgress.Instance != null ? IslandProgress.Instance.GetIslandName(reward.islandId) : reward.islandId;
+        if (scoreText != null) scoreText.text = $"Spokojnosť hostí {Percent(reward.satisfaction)}";
 
-        int earned = guests.Stars;
         for (int i = 0; i < stars.Length; i++)
-            if (stars[i] != null) stars[i].color = i < earned ? starLit : starUnlit;
+            if (stars[i] != null) stars[i].color = i < reward.stars ? starLit : starUnlit;
 
-        if (perfectBadge != null) perfectBadge.SetActive(guests.IsPerfectStay);
-        FillNeeds(guests.NeedSatisfactions);
+        if (perfectBadge != null) perfectBadge.SetActive(reward.perfectStay);
+        FillNeeds(reward.needs);
 
-        int coins = data.servedRequests * (GuestManager.Instance != null ? GuestManager.Instance.Settings.moneyPerRequest : 0);
-        if (reputationText != null) reputationText.text = $"+{guests.Reputation}";
-        if (coinsText != null) coinsText.text = $"+{coins.ToString("#,0", Spaces)}";
+        if (reputationText != null) reputationText.text = $"+{reward.reputation}";
+        if (coinsText != null) coinsText.text = $"+{reward.coins.ToString("#,0", Spaces)}";
+        if (guaranteedNote != null) guaranteedNote.SetActive(reward.guaranteed);
     }
 
     // One cell per need its guests asked for, basic ones first.
@@ -148,10 +162,12 @@ public class WaveResultsPopup : MonoBehaviour
     //Thousands apart by a space, like the coin counter
     private static readonly NumberFormatInfo Spaces = new NumberFormatInfo { NumberGroupSeparator = " " };
 
-    private void OnCloseClicked()
+    private void OnClaimClicked()
     {
-        // Guard against double taps.
-        if (closeButton != null) closeButton.interactable = false;
+        // Guard against double taps, the manager also pays a reward only once.
+        if (claimButton != null) claimButton.interactable = false;
+        if (RewardManager.Instance != null) RewardManager.Instance.Claim(shown);
+        shown = null;
         ShowNext();
     }
 }
