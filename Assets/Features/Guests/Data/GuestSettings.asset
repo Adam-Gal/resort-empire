@@ -37,7 +37,6 @@ MonoBehaviour:
   - 0.7
   - 0.8
   - 0.9
-  moneyPerRequest: 15
   reputationPerGuestByStars:
   - 0.25
   - 0.75
