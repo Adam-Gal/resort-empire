@@ -154,7 +154,7 @@ public class GuestWaveData
     public int fedGuests;
     public int refreshedGuests;
 
-    //Served requests already paid for, the rest is paid on the next frame
+    //Requests older versions already paid during the wave, the reward leaves them out. 0 for new waves
     public int paidRequests;
 
     public int happyGuests;

@@ -72,8 +72,7 @@ public class GuestSettings : ScriptableObject
     public float[] starThresholds = { .40f, .55f, .70f, .80f, .90f };
 
     [Header("Rewards")]
-    //Money for every request served, paid right away
-    [Min(0)] public int moneyPerRequest = 15;
+    //Coins are counted by the rewards feature (RewardSettings), reputation here
 
     //Reputation the wave gives for each of its guests, by the wave's 1 to 5 stars, rounded at the end
     public float[] reputationPerGuestByStars = { .25f, .75f, 1.5f, 2.25f, 3f };

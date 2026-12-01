@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
-// Runs the guests of every wave and pays for them. Money comes for each request served,
-// reputation when the wave ends. Runs just before WaveManager, so a wave sees its guests up to date.
+// Runs the guests of every wave. Nothing is paid during a wave: when it ends, its guests are handed on
+// (GuestsFinished) and the rewards feature turns them into the wave's reward.
+// Runs just before WaveManager, so a wave sees its guests up to date.
 [DefaultExecutionOrder(-75)]
 public class GuestManager : MonoBehaviour
 {
@@ -32,7 +33,7 @@ public class GuestManager : MonoBehaviour
 
     public GuestSettings Settings => settings;
 
-    // A wave's guests all checked out and were paid for. The simulation keeps its final counts.
+    // A wave's guests all checked out. The simulation keeps its final counts, what the wave's reward is made of.
     public event Action<GuestSimulation> GuestsFinished;
 
     private string SavePath => Path.Combine(Application.persistentDataPath, saveFileName);
@@ -83,7 +84,6 @@ public class GuestManager : MonoBehaviour
             CollectPoints(waves, session.IslandId);
             simulation.Tick(seconds, session.IsAcceptingRequests, session.ElapsedSeconds, session.RequestWindowSeconds, points,
                 GetRoutes(session.IslandId));
-            PayRequests(simulation);
         }
 
         sinceSave += seconds;
@@ -123,8 +123,6 @@ public class GuestManager : MonoBehaviour
         if (!simulations.TryGetValue(session.IslandId, out GuestSimulation simulation)) return;
 
         simulation.CheckOutEveryone();
-        PayRequests(simulation);
-        PayReputation(simulation);
         simulations.Remove(session.IslandId);
         Save();
         GuestsFinished?.Invoke(simulation);
@@ -170,23 +168,6 @@ public class GuestManager : MonoBehaviour
                     waves.GetServiceSpeed(islandId, building)));
             }
         }
-    }
-
-    private void PayRequests(GuestSimulation simulation)
-    {
-        GuestWaveData data = simulation.Data;
-        int unpaid = data.servedRequests - data.paidRequests;
-        if (unpaid <= 0) return;
-
-        data.paidRequests = data.servedRequests;
-        ResourceManager.Instance.Add(ResourceType.Money, (long)unpaid * settings.moneyPerRequest);
-    }
-
-    // Every guest's rating is worth some reputation, the wave gives or takes their sum.
-    private void PayReputation(GuestSimulation simulation)
-    {
-        int reputation = simulation.Reputation;
-        if (reputation > 0) ResourceManager.Instance.Add(ResourceType.Reputation, reputation);
     }
 
     private void Load()
