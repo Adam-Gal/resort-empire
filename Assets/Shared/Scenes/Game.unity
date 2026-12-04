@@ -12507,6 +12507,25 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 32}
   m_SizeDelta: {x: -64, y: 92}
   m_Pivot: {x: 0.5, y: 0}
+--- !u!1 &377323387 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6816526715908573460, guid: f4415c4e8b3448149b23fb2c9e000d44, type: 3}
+  m_PrefabInstance: {fileID: 1042076329}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &377323392
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 377323387}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 599b5e3f122acfd40878166779b11f04, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnergyShortNotice
+  notices: {fileID: 1020125740}
+  message: "M\xE1lo energie ({1}/{0}). Z\xEDska\u0161 ju za dokon\u010Den\xE9 vlny."
 --- !u!1 &378424682
 GameObject:
   m_ObjectHideFlags: 0
@@ -128645,6 +128664,9 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1020125739}
     m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6816526715908573460, guid: f4415c4e8b3448149b23fb2c9e000d44, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 377323392}
     - targetCorrespondingSourceObject: {fileID: 4062707810329671504, guid: f4415c4e8b3448149b23fb2c9e000d44, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1740346629}
