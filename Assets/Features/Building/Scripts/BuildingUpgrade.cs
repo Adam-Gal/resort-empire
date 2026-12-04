@@ -76,7 +76,8 @@ public class BuildingUpgrade : MonoBehaviour
     public bool TrySkip(PlacedBuilding building)
     {
         ResourceCost[] cost = GetSkipCost(building);
-        if (cost == null || !ResourceManager.Instance.TrySpend(cost)) return false;
+        if (cost == null || !ResourceManager.Instance.CheckEnergy(ResourceManager.EnergyIn(cost))) return false;
+        if (!ResourceManager.Instance.TrySpend(cost)) return false;
 
         FinishNow(building);
         return true;

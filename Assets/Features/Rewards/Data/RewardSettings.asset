@@ -21,3 +21,5 @@ MonoBehaviour:
   - 1.4
   perfectStayBonus: 0.25
   guaranteedCoinsPerGuest: 20
+  energyByStars: 0000000001000000010000000200000003000000
+  perfectStayEnergy: 2

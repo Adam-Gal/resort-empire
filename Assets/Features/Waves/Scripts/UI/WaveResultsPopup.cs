@@ -36,6 +36,10 @@ public class WaveResultsPopup : MonoBehaviour
     [SerializeField] private TMP_Text reputationText;
     [SerializeField] private TMP_Text coinsText;
 
+    //Energy the wave earned, the whole row hides when it earned none
+    [SerializeField] private GameObject energyRow;
+    [SerializeField] private TMP_Text energyText;
+
     //Shown when the guaranteed minimum paid more than the wave earned
     [SerializeField] private GameObject guaranteedNote;
 
@@ -124,6 +128,8 @@ public class WaveResultsPopup : MonoBehaviour
         if (reputationText != null) reputationText.text = $"+{reward.reputation}";
         if (coinsText != null) coinsText.text = $"+{reward.coins.ToString("#,0", Spaces)}";
         if (guaranteedNote != null) guaranteedNote.SetActive(reward.guaranteed);
+        if (energyRow != null) energyRow.SetActive(reward.energy > 0);
+        if (energyText != null) energyText.text = $"+{reward.energy}";
     }
 
     // One cell per need its guests asked for, basic ones first.

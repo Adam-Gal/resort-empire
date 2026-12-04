@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
-// Turns every finished wave into a reward of coins and reputation and keeps it until the player claims it.
+// Turns every finished wave into a reward of coins, reputation and energy and keeps it until the player claims it.
 // Nothing is paid before the claim. Unclaimed rewards are saved, so closing the game loses none.
 // Runs early, so the results popup finds the saved rewards when it starts.
 [DefaultExecutionOrder(-60)]
@@ -65,6 +65,8 @@ public class RewardManager : MonoBehaviour
         ResourceManager resources = ResourceManager.Instance;
         if (reward.coins > 0) resources.Add(ResourceType.Money, reward.coins);
         if (reward.reputation > 0) resources.Add(ResourceType.Reputation, reward.reputation);
+        // Earned energy is never cut by a cap, like the starter gift.
+        if (reward.energy > 0) resources.Add(ResourceType.Energy, reward.energy, true);
 
         Save();
         RewardClaimed?.Invoke(reward);
