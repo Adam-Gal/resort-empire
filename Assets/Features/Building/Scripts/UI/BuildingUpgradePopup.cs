@@ -110,8 +110,14 @@ public class BuildingUpgradePopup : MonoBehaviour
         skipButton.gameObject.SetActive(cost != null);
         if (cost == null) return;
 
-        if (skipPrice != null) skipPrice.text = $"Dokončiť · {BuildMenuUI.FormatCost(cost)}";
-        skipButton.interactable = ResourceManager.Instance.CanAfford(cost);
+        // Short on energy the button stays tappable, a tap explains where energy comes from.
+        bool affordable = ResourceManager.Instance.CanAfford(cost);
+        if (skipPrice != null)
+        {
+            skipPrice.text = $"Dokončiť · {BuildMenuUI.FormatCost(cost)}";
+            skipPrice.alpha = affordable ? 1f : .5f;
+        }
+        skipButton.interactable = true;
     }
 
     private void StopTimer()

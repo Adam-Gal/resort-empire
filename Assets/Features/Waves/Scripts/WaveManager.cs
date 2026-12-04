@@ -200,9 +200,12 @@ public class WaveManager : MonoBehaviour
         IsSpeedUpRunning(islandId, building) ? settings.speedUpMultiplier : 1f;
 
     // Pays the energy and speeds the building up, nothing changes when it is not allowed.
+    // Short on energy, the energy check tells the player where to earn it.
     public bool TrySpeedUp(string islandId, PlacedBuilding building)
     {
-        if (GetSpeedUpProblem(islandId, building) != null) return false;
+        string problem = GetSpeedUpProblem(islandId, building);
+        if (problem == NotEnoughEnergy) ResourceManager.Instance.CheckEnergy(settings.speedUpEnergy);
+        if (problem != null) return false;
         if (!ResourceManager.Instance.TrySpend(ResourceType.Energy, settings.speedUpEnergy)) return false;
 
         GetSession(islandId).TrySpeedUp(BuildingKey(building), settings.speedUpSeconds, settings.maxSpeedUpsPerWave);
