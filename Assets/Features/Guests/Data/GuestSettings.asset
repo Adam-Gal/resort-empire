@@ -14,11 +14,18 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GuestSettings
   baseGuests: 4
   guestsPerWave: 2
-  maxGuests: 60
+  maxGuests: 70
   arrivalShare: 0.75
   boatsPerWave: 3
   disembarkSeconds: 0.6
   coupleChance: 0.3
+  vipFirstWave: 6
+  vipMinChance: 1
+  vipMaxChance: 1
+  vipFullChanceWave: 15
+  vipMaxShare: 0.2
+  vipCoinMultiplier: 5
+  vipSpace: 3
   walkSpeed: 1
   optionalServiceChance: 0.6
   serviceSeconds: 5
