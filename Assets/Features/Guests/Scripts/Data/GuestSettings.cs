@@ -28,6 +28,26 @@ public class GuestSettings : ScriptableObject
     //Chance a new arrival is a couple, two guests who share a room and go everywhere together
     [Range(0f, 1f)] public float coupleChance = .3f;
 
+    [Header("VIP guests")]
+    //First wave on an island that can bring VIPs, the waves before it never do
+    [Min(1)] public int vipFirstWave = 6;
+
+    //Chance a wave brings any VIPs: the min at the first VIP wave, rising in a straight line
+    //to the max at vipFullChanceWave and staying there
+    [Range(0f, 1f)] public float vipMinChance = .2f;
+    [Range(0f, 1f)] public float vipMaxChance = 1f;
+    [Min(1)] public int vipFullChanceWave = 15;
+
+    //Most of a wave's guests that can be VIPs, rounded down. A wave with VIPs brings 1 up to this many
+    [Range(0f, 1f)] public float vipMaxShare = .2f;
+
+    //Coins a VIP brings at the end of the wave, against a regular guest (5 is 500 %)
+    [Min(1f)] public float vipCoinMultiplier = 5f;
+
+    //Places a VIP takes at every building against a regular guest, beds included (3 is 3x the space).
+    //A VIP always comes alone
+    [Min(1)] public int vipSpace = 3;
+
     [Header("Walking")]
     //World units a guest walks per second along the paths, on screen and for the simulation alike,
     //so the layout of the buildings sets how long a walk takes. Walking is not waiting, it costs no stars
@@ -91,6 +111,19 @@ public class GuestSettings : ScriptableObject
     public int GuestsForWave(int waveNumber) =>
         Mathf.Min(maxGuests, baseGuests + guestsPerWave * Mathf.Max(0, waveNumber - 1));
 
+    // Chance the given wave on an island brings any VIPs, 0 before the first VIP wave.
+    public float VipChanceForWave(int waveNumber)
+    {
+        if (waveNumber < vipFirstWave) return 0f;
+        int span = vipFullChanceWave - vipFirstWave;
+        float t = span > 0 ? (waveNumber - vipFirstWave) / (float)span : 1f;
+        return Mathf.Lerp(vipMinChance, vipMaxChance, Mathf.Clamp01(t));
+    }
+
+    // Most VIPs a wave of this many guests may bring.
+    public int MaxVipsFor(int totalGuests) =>
+        Mathf.Max(0, Mathf.FloorToInt(totalGuests * vipMaxShare + .0001f));
+
     // How much a need counts in the wave's score.
     public float WeightFor(BuildingCategory category)
     {
@@ -110,6 +143,10 @@ public class GuestSettings : ScriptableObject
         if (serviceSeconds <= 0f) problems.Add("Service must take some time.");
         if (walkSpeed <= 0f) problems.Add("Guests must walk at some speed.");
         if (patienceLimitSeconds < patienceGraceSeconds) problems.Add("Patience limit must not be shorter than the grace.");
+        if (vipMaxChance < vipMinChance) problems.Add("VIP max chance must not be lower than the min chance.");
+        if (vipFullChanceWave < vipFirstWave) problems.Add("VIP full chance wave must not come before the first VIP wave.");
+        if (vipCoinMultiplier < 1f) problems.Add("A VIP must bring at least the coins of a regular guest.");
+        if (vipSpace < 1) problems.Add("A VIP must take at least the space of a regular guest.");
         if (starThresholds == null || starThresholds.Length != 5) problems.Add("Star thresholds need exactly 5 values, for 1 to 5 stars.");
         else
         {
