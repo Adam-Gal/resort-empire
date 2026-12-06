@@ -21,3 +21,11 @@ MonoBehaviour:
   - category: 2
     displayName: "N\xE1poje"
   autosaveSeconds: 5
+  busyLoad: 0.8
+  overloadedLoad: 1
+  overloadWarningDelay: 1
+  overloadWarningHold: 2
+  speedUpEnergy: 2
+  speedUpSeconds: 30
+  speedUpMultiplier: 2
+  maxSpeedUpsPerWave: 3

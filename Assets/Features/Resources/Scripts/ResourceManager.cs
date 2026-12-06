@@ -25,6 +25,9 @@ public class ResourceManager : MonoBehaviour
     //called once
     public event Action<StarterGiftData> StarterGiftClaimed;
 
+    //The player tried to pay energy they do not have: energy needed, energy owned
+    public event Action<long, long> EnergyShort;
+
     private ResourceDatabaseData database;
     private ResourceSaveData saveData;
     private readonly Dictionary<ResourceType, GameResource> resources = new Dictionary<ResourceType, GameResource>();
@@ -167,6 +170,19 @@ public class ResourceManager : MonoBehaviour
         }
         return true;
     }
+
+    // The one energy check for anything the player pays energy for. Tells the player when it falls short,
+    // so a tap on an action they cannot afford explains where energy comes from instead of doing nothing.
+    public bool CheckEnergy(long cost)
+    {
+        if (CanAfford(ResourceType.Energy, cost)) return true;
+        EnergyShort?.Invoke(cost, GetAmount(ResourceType.Energy));
+        return false;
+    }
+
+    // Energy part of a price, 0 when it costs none.
+    public static long EnergyIn(IList<ResourceCost> costs) =>
+        SumCosts(costs).TryGetValue(ResourceType.Energy, out long energy) ? energy : 0;
 
     public long GetSpeedUpCost(float remainingSeconds)
     {

@@ -53,6 +53,10 @@ public class WaveSettings : ScriptableObject
     //How many times faster it serves meanwhile
     [Min(1f)] public float speedUpMultiplier = 2f;
 
+    //Speed ups one wave allows on its island in all, on top of once per building,
+    //so energy helps through a rush but cannot carry a resort that is too small
+    [Min(1)] public int maxSpeedUpsPerWave = 3;
+
     // Problems that make the settings unusable, empty when they are fine.
     public List<string> Validate()
     {
@@ -62,6 +66,7 @@ public class WaveSettings : ScriptableObject
         if (busyLoad >= overloadedLoad) problems.Add("Busy load must be lower than overloaded load.");
         if (speedUpEnergy < 1) problems.Add("Speed up must cost at least 1 energy.");
         if (speedUpMultiplier <= 1f) problems.Add("Speed up multiplier must be above 1.");
+        if (maxSpeedUpsPerWave < 1) problems.Add("A wave must allow at least 1 speed up.");
         if (requirements == null) return problems;
 
         var seen = new HashSet<BuildingCategory>();

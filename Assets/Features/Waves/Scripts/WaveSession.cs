@@ -72,10 +72,14 @@ public class WaveSession
     public bool WasSpedUp(string building) => spedUp.Contains(building);
     public bool IsBoosted(string building) => boosts.ContainsKey(building);
 
-    // Once per building per wave.
-    public bool TrySpeedUp(string building, float seconds)
+    // Speed ups used in this wave so far, finished ones included.
+    public int SpeedUpCount => spedUp.Count;
+
+    // Once per building per wave, and at most maxSpeedUps in the whole wave.
+    public bool TrySpeedUp(string building, float seconds, int maxSpeedUps)
     {
-        if (Phase == WavePhase.Ended || Phase == WavePhase.Arriving || !spedUp.Add(building)) return false;
+        if (Phase == WavePhase.Ended || Phase == WavePhase.Arriving) return false;
+        if (spedUp.Count >= maxSpeedUps || !spedUp.Add(building)) return false;
         boosts[building] = seconds;
         return true;
     }
