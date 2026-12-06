@@ -9,9 +9,12 @@ public class WaveReward
     public string islandId;
     public int waveNumber;
 
-    //Guests who came and requests served, what the coins are counted from
+    //Guests who came and requests served, what the coins are counted from. Head counts, a VIP is one guest
     public int guests;
     public int servedRequests;
+
+    //VIPs among the guests who came, each brought several times the coins. Rewards saved before VIPs have 0
+    public int vipGuests;
 
     //How satisfied the guests were, as shown on the results
     public float satisfaction;
@@ -24,6 +27,14 @@ public class WaveReward
 
     //Coins paid on claim, never below the guaranteed minimum
     public long coins;
+
+    //Part of the coins the VIPs paid on top of what regular guests would have, shown as their tips.
+    //Already counted in coins. Rewards saved before VIPs have 0
+    public long vipTipCoins;
+
+    //Energy the VIPs left as a tip, 0 when the wave had too few VIPs or was not good enough (RewardSettings).
+    //Rewards saved before have 0
+    public int vipTipEnergy;
 
     //On when the guaranteed minimum paid more than the wave earned
     public bool guaranteed;

@@ -57,7 +57,7 @@ public class RewardManager : MonoBehaviour
         RewardAdded?.Invoke(reward);
     }
 
-    // Pays the reward's coins and reputation. False when it was not waiting, so a double tap pays once.
+    // Pays the reward's coins, reputation and the VIPs' energy tip. False when it was not waiting, so a double tap pays once.
     public bool Claim(WaveReward reward)
     {
         if (reward == null || !pending.Remove(reward)) return false;
@@ -65,6 +65,7 @@ public class RewardManager : MonoBehaviour
         ResourceManager resources = ResourceManager.Instance;
         if (reward.coins > 0) resources.Add(ResourceType.Money, reward.coins);
         if (reward.reputation > 0) resources.Add(ResourceType.Reputation, reward.reputation);
+        if (reward.vipTipEnergy > 0) resources.Add(ResourceType.Energy, reward.vipTipEnergy);
 
         Save();
         RewardClaimed?.Invoke(reward);

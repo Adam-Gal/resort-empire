@@ -19,6 +19,16 @@ public class RewardSettings : ScriptableObject
     //Coins a wave pays at least for every guest who came, however badly it went
     [Min(0)] public int guaranteedCoinsPerGuest = 20;
 
+    [Header("VIP energy tips")]
+    //VIPs leave energy as a tip only when their share of the guests who came is above this (.05 is 5 %)
+    [Range(0f, 1f)] public float vipEnergyMinShare = .05f;
+
+    //...and the wave's guest satisfaction is above this (.79 is 79 %)
+    [Range(0f, 1f)] public float vipEnergyMinSatisfaction = .79f;
+
+    //Energy each VIP who came leaves then
+    [Min(0)] public int energyPerVip = 1;
+
     // How much the wave's stars scale its coins.
     public float CoinMultiplier(int stars) =>
         coinMultiplierByStars[Mathf.Clamp(stars, 1, coinMultiplierByStars.Length) - 1];
