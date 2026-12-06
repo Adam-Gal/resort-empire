@@ -20,6 +20,9 @@ public class WaveGuestsPopup : MonoBehaviour
     //How many of the arrived guests had each basic need met, optional
     [SerializeField] private TMP_Text needsText;
 
+    //VIPs of the wave, arrived out of all, optional. Hidden in a wave without VIPs
+    [SerializeField] private TMP_Text vipText;
+
     //Parts of one bar, each spans its share of all the wave's guests
     [SerializeField] private RectTransform happyPart;
     [SerializeField] private RectTransform stayingPart;
@@ -83,12 +86,25 @@ public class WaveGuestsPopup : MonoBehaviour
             // The wave has just started and its guests are not made yet.
             ShowCounts(0, 0, 0, 0, 0, 0);
             ShowNeeds(null);
+            ShowVips(null);
             return;
         }
 
         int waiting = guests.Waiting;
         ShowCounts(guests.TotalGuests, guests.HappyGuests, guests.InResort - waiting, waiting, guests.UnhappyGuests, guests.StillToCome);
         ShowNeeds(guests);
+        ShowVips(guests);
+    }
+
+    // "VIP hostia 1/2", out of the VIPs the wave brings.
+    private void ShowVips(GuestSimulation simulation)
+    {
+        if (vipText == null) return;
+
+    //  bool any = simulation != null && simulation.HasVips;
+    //  vipText.gameObject.SetActive(any);
+    //  if (any) 
+        vipText.text = $"{simulation.VipGuests}/{simulation.TotalGuests} VIP hostia ";
     }
 
     // "Ubytovanie 5/8 · Jedlo 4/8 · Nápoje 3/8", out of the guests who arrived so far.

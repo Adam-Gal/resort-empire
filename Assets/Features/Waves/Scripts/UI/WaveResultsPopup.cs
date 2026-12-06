@@ -8,6 +8,8 @@ using UnityEngine.UI;
 // The wave results, shown once a wave is complete: how satisfied its guests were, as a percentage and stars,
 // a perfect stay when every need was served without waiting, how each need fared and what the wave earned.
 // The satisfaction is never shown during the wave, this is where the player first sees it.
+// The resources zone shows what every guest paid as a regular guest. After a wave with VIPs the panel grows down
+// and a second zone under it shows the coins the VIPs paid on top, as their tips.
 // Nothing is paid until the player claims the reward here. Rewards of several waves, or ones left unclaimed
 // when the game was closed, are shown one after another.
 public class WaveResultsPopup : MonoBehaviour
@@ -37,7 +39,22 @@ public class WaveResultsPopup : MonoBehaviour
     [SerializeField] private TMP_Text coinsText;
 
     //Shown when the guaranteed minimum paid more than the wave earned
-    [SerializeField] private GameObject guaranteedNote;
+   // [SerializeField] private GameObject guaranteedNote;
+
+    [Header("VIP tips")]
+    //Shown only after a wave with VIPs: the title of the tips and the zone under it with the VIPs' extra coins
+    [SerializeField] private GameObject vipTipsTitle;
+    [SerializeField] private GameObject vipResourcesZone;
+    [SerializeField] private TMP_Text vipCoinsText;
+
+    //Energy card in the VIP zone, shown only when the VIPs tipped energy
+    [SerializeField] private GameObject vipEnergyCard;
+    [SerializeField] private TMP_Text vipEnergyText;
+
+    //Grows down by vipExtraHeight to make room for the tips, its top edge stays put.
+    //Whatever is anchored to its bottom, like the claim button, moves down with that edge
+    [SerializeField] private RectTransform dialogPanel;
+    [SerializeField, Min(0f)] private float vipExtraHeight = 230f;
 
     //Pays the reward and shows the next one
     [FormerlySerializedAs("closeButton")]
@@ -57,12 +74,21 @@ public class WaveResultsPopup : MonoBehaviour
     private WaveReward shown;
     private bool showing;
 
+    // The panel as laid out in the prefab, without the tips.
+    private Vector2 panelSize;
+    private Vector2 panelPosition;
+
     private void Awake()
     {
         if (popupRoot != null) popupRoot.SetActive(false);
         if (needCellTemplate != null && needCellTemplate.root != null) needCellTemplate.root.SetActive(false);
         if (claimButton != null) claimButton.onClick.AddListener(OnClaimClicked);
         if (claimLabel != null) claimLabel.text = "Prevziať";
+        if (dialogPanel != null)
+        {
+            panelSize = dialogPanel.sizeDelta;
+            panelPosition = dialogPanel.anchoredPosition;
+        }
     }
 
     private void Start()
@@ -122,9 +148,29 @@ public class WaveResultsPopup : MonoBehaviour
         FillNeeds(reward.needs);
 
         if (reputationText != null) reputationText.text = $"+{reward.reputation}";
-        if (coinsText != null) coinsText.text = $"+{reward.coins.ToString("#,0", Spaces)}";
-        if (guaranteedNote != null) guaranteedNote.SetActive(reward.guaranteed);
+        // Regular pay of all guests, VIPs included; what the VIPs paid on top shows as tips below.
+        if (coinsText != null) coinsText.text = Coins(reward.coins - reward.vipTipCoins);
+     //   if (guaranteedNote != null) guaranteedNote.SetActive(reward.guaranteed);
+        ShowVipTips(reward.vipGuests > 0, reward.vipTipCoins, reward.vipTipEnergy);
     }
+
+    // The tips title and zone after a wave with VIPs, the panel grown down to hold them. Back to the prefab's layout otherwise.
+    private void ShowVipTips(bool show, long tips, int energy)
+    {
+        if (vipTipsTitle != null) vipTipsTitle.SetActive(show);
+        if (vipResourcesZone != null) vipResourcesZone.SetActive(show);
+        if (vipCoinsText != null) vipCoinsText.text = Coins(tips);
+        if (vipEnergyCard != null) vipEnergyCard.SetActive(show && energy > 0);
+        if (vipEnergyText != null) vipEnergyText.text = $"+{energy}";
+        if (dialogPanel == null) return;
+
+        float extra = show ? vipExtraHeight : 0f;
+        dialogPanel.sizeDelta = panelSize + new Vector2(0f, extra);
+        // Grown below only: the part of the growth above the pivot is moved back down, so the top edge stays.
+        dialogPanel.anchoredPosition = panelPosition - new Vector2(0f, extra * (1f - dialogPanel.pivot.y));
+    }
+
+    private static string Coins(long coins) => $"+{coins.ToString("#,0", Spaces)}";
 
     // One cell per need its guests asked for, basic ones first.
     private void FillNeeds(IReadOnlyList<NeedSatisfaction> needs)
@@ -155,12 +201,12 @@ public class WaveResultsPopup : MonoBehaviour
         BuildingCategory.Pool, BuildingCategory.Spa, BuildingCategory.Tennis, BuildingCategory.Activities
     };
 
-    private const char NoBreak = ' ';
+    private const char NoBreak = '\u00A0';
 
     private static string Percent(float share) => $"{Mathf.RoundToInt(share * 100f)}{NoBreak}%";
 
     //Thousands apart by a space, like the coin counter
-    private static readonly NumberFormatInfo Spaces = new NumberFormatInfo { NumberGroupSeparator = " " };
+    private static readonly NumberFormatInfo Spaces = new NumberFormatInfo { NumberGroupSeparator = "\u00A0" };
 
     private void OnClaimClicked()
     {
