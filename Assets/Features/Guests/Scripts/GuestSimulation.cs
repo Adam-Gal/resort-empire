@@ -6,7 +6,7 @@ public struct ServicePoint
     public string key;
     public BuildingCategory category;
 
-    //Guests served at once, beds for rooms
+    //Places served at once, beds for rooms. A VIP takes several
     public int capacity;
 
     //How many times faster it serves, above 1 while sped up
@@ -32,13 +32,18 @@ public interface IGuestRoutes
 // Guests of one wave on one island. They arrive at the harbor during the request window and wait there for a room,
 // then ask for services one by one and queue at the least busy building of each.
 // Guests come alone or as couples. A couple is one party of two: it takes two beds and two places at a service.
+// From GuestSettings.vipFirstWave on a wave may also bring VIPs, never more than vipMaxShare of its guests.
+// A VIP comes alone and takes vipSpace places everywhere (beds, lines, service), but counts as one guest
+// in every head count and rating, and its coins count vipCoinMultiplier times (see WaveRewards).
 // Every move between the harbor, the room and a service is walked along the paths and takes as long as it does
 // on screen, so the layout of the buildings matters. Walking is not waiting: waiting starts once a guest stands in a queue.
 // Every guest has three basic needs: a room, food and drinks. Once the window closes nobody starts anything new:
 // guests resting or still waiting for a room leave, those already on their way to a service, in line or being served
 // finish it and then walk to the harbor. The wave is over once the last guest got there.
-// A guest who waits too long leaves unhappy. Every guest rates the stay by how long they waited in total
-// and by the basic needs left unmet.
+// A guest who waits too long leaves unhappy.
+// Satisfaction is judged per unit of need, not per guest: each request a guest starts being served for counts
+// by how long they waited for it, one given up on counts at the unit floor (see WaveSatisfaction).
+// It builds up quietly and is read once the wave is complete.
 // Holds no Unity objects, so it runs in tests.
 public class GuestSimulation : IWaveRequests
 {
@@ -49,6 +54,8 @@ public class GuestSimulation : IWaveRequests
 
     private readonly GuestSettings settings;
     private readonly Dictionary<string, ServicePoint> points = new Dictionary<string, ServicePoint>();
+
+    // Places taken at each building, not heads: a VIP takes several.
     private readonly Dictionary<string, int> inService = new Dictionary<string, int>();
     private readonly Dictionary<string, int> inQueue = new Dictionary<string, int>();
     private readonly Dictionary<string, int> inbound = new Dictionary<string, int>();
@@ -58,7 +65,9 @@ public class GuestSimulation : IWaveRequests
     private readonly List<GuestData> queue = new List<GuestData>();
     private IGuestRoutes routes;
     private int roomCapacity;
-    private int waitingForRoom;
+
+    // Beds asked for by arrived guests still without a room.
+    private int bedsWanted;
 
     public GuestSimulation(GuestSettings settings, GuestWaveData data)
     {
@@ -76,7 +85,19 @@ public class GuestSimulation : IWaveRequests
             totalGuests = settings.GuestsForWave(waveNumber),
             random = seed
         };
-        return new GuestSimulation(settings, data);
+        var simulation = new GuestSimulation(settings, data);
+        simulation.PlanVips();
+        return simulation;
+    }
+
+    // Rolls once per wave whether it brings VIPs, then how many: 1 up to the wave's share.
+    private void PlanVips()
+    {
+        float chance = settings.VipChanceForWave(Data.waveNumber);
+        int most = settings.MaxVipsFor(Data.totalGuests);
+        if (chance <= 0f || most <= 0) return;
+        if (Next01() >= chance) return;
+        Data.vipGuests = Range(1, most);
     }
 
     public int TotalGuests => Data.totalGuests;
@@ -85,6 +106,14 @@ public class GuestSimulation : IWaveRequests
     public int HappyGuests => Data.happyGuests;
     public int UnhappyGuests => Data.unhappyGuests;
     public int ServedRequests => Data.servedRequests;
+
+    // VIPs the wave brings, and how many of them arrived so far.
+    public int VipGuests => Data.vipGuests;
+    public int VipArrived => Data.vipArrived;
+    public bool HasVips => Data.vipGuests > 0;
+
+    // How many times a regular guest's coins a VIP brings, for the wave's reward (see WaveRewards).
+    public float VipCoinMultiplier => settings.vipCoinMultiplier;
 
     // Parties on the island, for drawing them. Couples are one entry.
     public IReadOnlyList<GuestData> Parties => Data.guests;
@@ -101,12 +130,23 @@ public class GuestSimulation : IWaveRequests
         }
     }
 
-    // Average stars of the guests who left so far, 0 before anyone did.
-    public float AverageRating => Data.ratedGuests > 0 ? Data.ratingSum / Data.ratedGuests : 0f;
-    public int RatedGuests => Data.ratedGuests;
+    // Units of need judged so far, a couple's meal counts twice.
+    public int SatisfactionUnits => Data.satisfactionUnits;
 
-    // Reputation the ratings so far are worth, can be negative.
-    public int ReputationChange => Data.reputationChange;
+    // The wave's satisfaction from 0 to 1, never below the wave floor. Meant for the wave results only.
+    public float Satisfaction => WaveSatisfaction.WaveScore(settings, Data.satisfactionSum, Data.satisfactionWeight);
+
+    // Stars the wave earns, 1 to 5.
+    public int Stars => WaveSatisfaction.Stars(settings, Satisfaction);
+
+    // Every unit was served within the grace.
+    public bool IsPerfectStay => Data.satisfactionUnits > 0 && WaveSatisfaction.IsPerfect(Satisfaction);
+
+    // Reputation the wave gives by its stars, for the guests who came.
+    public int Reputation => WaveSatisfaction.Reputation(settings, Data.arrived, Satisfaction);
+
+    // Satisfaction per need, in the order needs were first judged.
+    public IReadOnlyList<NeedSatisfaction> NeedSatisfactions => Data.needs;
 
     // Guests waiting for a room or in a queue.
     public int Waiting
@@ -132,11 +172,20 @@ public class GuestSimulation : IWaveRequests
     }
 
     // Arrived guests still without a room.
-    public int WaitingForRoom => waitingForRoom;
+    public int WaitingForRoom
+    {
+        get
+        {
+            int count = 0;
+            foreach (GuestData guest in Data.guests)
+                if (guest.state == GuestState.WaitingForRoom) count += guest.People;
+            return count;
+        }
+    }
 
     public int GetQueued(PlacedBuilding building) => GetQueued(WaveManager.BuildingKey(building));
 
-    // Guests in line at the building, not yet being served.
+    // Places taken in line at the building, not yet being served. A VIP takes several.
     public int GetQueued(string buildingKey) => inQueue.TryGetValue(buildingKey, out int queued) ? queued : 0;
 
     // Everyone still on the island keeps the wave going, also those walking out to the harbor.
@@ -155,19 +204,20 @@ public class GuestSimulation : IWaveRequests
 
     public float GetLoad(PlacedBuilding building) => GetLoad(WaveManager.BuildingKey(building));
 
-    // Guests asking for the building against its capacity, 1 is exactly full.
+    // Places asked for at the building against its capacity, 1 is exactly full.
     // Guests still walking there do not count, only those who are there.
     public float GetLoad(string buildingKey) => loads.TryGetValue(buildingKey, out float load) ? load : 0f;
 
-    // The wave ended, everyone still here checks out. Only guests still waiting leave unhappy.
-    // Guests already walking out were rated when they left.
+    // The wave ended, everyone still here checks out. Only guests still waiting leave unhappy,
+    // what they waited for counts at the unit floor. Guests already walking out were counted when they left.
     public void CheckOutEveryone()
     {
         foreach (GuestData guest in Data.guests)
         {
             if (guest.state == GuestState.Left || guest.state == GuestState.Leaving) continue;
             bool waiting = guest.state == GuestState.WaitingForRoom || guest.state == GuestState.Queued;
-            Rate(guest, !waiting);
+            if (waiting) GiveUp(guest);
+            Count(guest, !waiting);
         }
         Data.guests.Clear();
         loads.Clear();
@@ -211,44 +261,55 @@ public class GuestSimulation : IWaveRequests
         inQueue.Clear();
         inbound.Clear();
         roomUse.Clear();
-        waitingForRoom = 0;
+        bedsWanted = 0;
         foreach (GuestData guest in Data.guests)
         {
-            int people = guest.People;
+            int space = guest.Space;
             switch (guest.state)
             {
-                case GuestState.WaitingForRoom: waitingForRoom += people; continue;
-                case GuestState.Queued: Add(inQueue, guest.building, people); break;
-                case GuestState.InService: Add(inService, guest.building, people); break;
-                case GuestState.GoingToService: Add(inbound, guest.building, people); break;
+                case GuestState.WaitingForRoom: bedsWanted += space; continue;
+                case GuestState.Queued: Add(inQueue, guest.building, space); break;
+                case GuestState.InService: Add(inService, guest.building, space); break;
+                case GuestState.GoingToService: Add(inbound, guest.building, space); break;
                 case GuestState.Left:
                 case GuestState.Leaving: continue;
             }
-            if (!string.IsNullOrEmpty(guest.room)) Add(roomUse, guest.room, people);
+            if (!string.IsNullOrEmpty(guest.room)) Add(roomUse, guest.room, space);
         }
     }
 
     // Guests come by boat: the boats land evenly over the first part of the window, the first one right away,
     // and each boat's guests step off one after another, so they leave the harbor almost together.
-    // Some come as couples.
+    // Some come as couples. The wave's VIPs are spread over the arrivals by chance; the last places are kept
+    // for VIPs still to come, so every VIP the wave rolled does arrive.
     private void Arrive(float elapsedSeconds, float windowSeconds)
     {
         float span = windowSeconds * settings.arrivalShare;
         while (Data.arrived < Data.totalGuests && elapsedSeconds >= ArrivalTime(Data.arrived, span))
         {
-            int size = Data.totalGuests - Data.arrived >= 2 && Next01() < settings.coupleChance ? 2 : 1;
+            int left = Data.totalGuests - Data.arrived;
+            int vipsLeft = Data.vipGuests - Data.vipArrived;
+
+            // No roll at all in a wave without VIPs, so saves from before VIPs go on the same way.
+            bool vip = vipsLeft > 0 && (vipsLeft >= left || Next01() < vipsLeft / (float)left);
+
+            // A couple never takes a place a VIP still needs.
+            int size = !vip && left - 2 >= vipsLeft && Next01() < settings.coupleChance ? 2 : 1;
             var guest = new GuestData
             {
                 id = Data.nextId++,
                 size = size,
                 look = Next01() < .5f ? 0 : 1,
+                vip = vip,
+                spaceEach = vip ? System.Math.Max(1, settings.vipSpace) : 1,
                 ticket = Data.nextTicket++,
                 state = GuestState.WaitingForRoom,
                 from = HarborKey
             };
             Data.guests.Add(guest);
             Data.arrived += size;
-            waitingForRoom += size;
+            if (vip) Data.vipArrived += size;
+            bedsWanted += guest.Space;
         }
     }
 
@@ -261,8 +322,8 @@ public class GuestSimulation : IWaveRequests
         return span * boat / boats + (guest - firstOnBoat) * settings.disembarkSeconds;
     }
 
-    // First come, first housed, a couple needs two beds in one building. A party without a room waits at the
-    // harbor until someone checks out. With a room they walk there.
+    // First come, first housed, a party needs all its beds in one building: two for a couple, vipSpace for a VIP.
+    // A party without a room waits at the harbor until someone checks out. With a room they walk there.
     private void AssignRooms(float seconds, bool accepting)
     {
         foreach (GuestData guest in Data.guests)
@@ -272,11 +333,12 @@ public class GuestSimulation : IWaveRequests
             // Too late to start a stay, they take the boat back.
             if (!accepting) { Leave(guest, false); continue; }
 
-            string room = FindFreeRoom(guest.People);
+            string room = FindFreeRoom(guest.Space);
             if (room != null)
             {
-                Add(roomUse, room, guest.People);
-                waitingForRoom -= guest.People;
+                Add(roomUse, room, guest.Space);
+                bedsWanted -= guest.Space;
+                Judge(BuildingCategory.Rooms, guest.timer, guest.People);
                 guest.room = room;
                 Meet(guest, GuestNeeds.Accommodation);
                 MakeRequests(guest);
@@ -285,14 +347,13 @@ public class GuestSimulation : IWaveRequests
             }
 
             guest.timer += seconds;
-            guest.waited += seconds;
             if (guest.timer >= settings.roomPatienceSeconds) Leave(guest, false);
         }
     }
 
-    // A building with enough free beds for the party. Only when no building is big enough for a couple
-    // does an empty, smaller one take them, so a couple never waits for good.
-    private string FindFreeRoom(int people)
+    // A building with enough free beds for the party. Only when no building is big enough for the party
+    // does an empty, smaller one take them, so a couple or a VIP never waits for good.
+    private string FindFreeRoom(int beds)
     {
         // Any building with room for the party, picked by chance weighted by its free beds,
         // so a bungalow gets guests from the start alongside a big hotel.
@@ -303,9 +364,9 @@ public class GuestSimulation : IWaveRequests
         {
             if (point.category != BuildingCategory.Rooms || point.capacity <= 0) continue;
             roomUse.TryGetValue(point.key, out int used);
-            if (point.capacity >= people) anyFits = true;
-            if (used + people <= point.capacity) freeBeds += point.capacity - used;
-            else if (point.capacity < people && used == 0 && squeeze == null) squeeze = point.key;
+            if (point.capacity >= beds) anyFits = true;
+            if (used + beds <= point.capacity) freeBeds += point.capacity - used;
+            else if (point.capacity < beds && used == 0 && squeeze == null) squeeze = point.key;
         }
 
         if (freeBeds > 0)
@@ -316,7 +377,7 @@ public class GuestSimulation : IWaveRequests
             {
                 if (point.category != BuildingCategory.Rooms || point.capacity <= 0) continue;
                 roomUse.TryGetValue(point.key, out int used);
-                if (used + people > point.capacity) continue;
+                if (used + beds > point.capacity) continue;
                 last = point.key;
                 pick -= point.capacity - used;
                 if (pick < 0f) return point.key;
@@ -377,7 +438,7 @@ public class GuestSimulation : IWaveRequests
                 if (!points.ContainsKey(guest.building)) { Reroute(guest); break; }
 
                 // In line by when they got there, waiting starts now.
-                Add(inQueue, guest.building, guest.People);
+                Add(inQueue, guest.building, guest.Space);
                 guest.state = GuestState.Queued;
                 guest.ticket = Data.nextTicket++;
                 guest.timer = 0f;
@@ -397,7 +458,7 @@ public class GuestSimulation : IWaveRequests
     }
 
     // Finishes service in progress, then lets queued guests in by the order they got there.
-    // Nobody passes the party at the head of a line, even when a single would fit where a couple does not.
+    // Nobody passes the party at the head of a line, even when a single would fit where a couple or a VIP does not.
     private void Serve(float seconds, bool accepting)
     {
         queue.Clear();
@@ -410,8 +471,9 @@ public class GuestSimulation : IWaveRequests
                 guest.timer -= seconds * point.speed;
                 if (guest.timer > 0f) continue;
 
-                Add(inService, guest.building, -guest.People);
+                Add(inService, guest.building, -guest.Space);
                 Data.servedRequests += guest.People;
+                if (guest.vip) Data.vipServedRequests += guest.People;
                 Meet(guest, GuestNeedsInfo.For(guest.current));
 
                 // After the window this was the last thing they do, they head for the harbor from here.
@@ -433,12 +495,15 @@ public class GuestSimulation : IWaveRequests
         {
             if (!points.TryGetValue(guest.building, out ServicePoint point)) { Reroute(guest); continue; }
 
+            // A party bigger than the whole building is let in alone once it is empty, so it never waits for good.
             inService.TryGetValue(guest.building, out int busy);
-            bool fits = busy + guest.People <= point.capacity || (busy == 0 && guest.People > point.capacity);
+            int space = guest.Space;
+            bool fits = busy + space <= point.capacity || (busy == 0 && space > point.capacity);
             if (fits && !queueStuck.Contains(guest.building))
             {
-                Add(inService, guest.building, guest.People);
-                Add(inQueue, guest.building, -guest.People);
+                Add(inService, guest.building, space);
+                Add(inQueue, guest.building, -space);
+                Judge(guest.current, guest.timer, guest.People);
                 guest.state = GuestState.InService;
                 guest.timer = settings.serviceSeconds;
                 continue;
@@ -446,7 +511,6 @@ public class GuestSimulation : IWaveRequests
 
             queueStuck.Add(guest.building);
             guest.timer += seconds;
-            guest.waited += seconds;
             if (guest.timer >= settings.queuePatienceSeconds) Leave(guest, false);
         }
     }
@@ -474,7 +538,7 @@ public class GuestSimulation : IWaveRequests
                 string building = PickBuilding(category, guest);
                 if (building == null) continue;
 
-                Add(inbound, building, guest.People);
+                Add(inbound, building, guest.Space);
                 guest.current = category;
                 guest.building = building;
                 StartWalk(guest, guest.room, GuestState.GoingToService);
@@ -496,7 +560,7 @@ public class GuestSimulation : IWaveRequests
             inService.TryGetValue(point.key, out int busy);
             inQueue.TryGetValue(point.key, out int queued);
             inbound.TryGetValue(point.key, out int coming);
-            float load = point.capacity > 0 ? (busy + queued + coming + guest.People) / (float)point.capacity : float.MaxValue / 2f;
+            float load = point.capacity > 0 ? (busy + queued + coming + guest.Space) / (float)point.capacity : float.MaxValue / 2f;
             float walk = WalkSeconds(guest.room, point.key);
             if (load < bestLoad - .0001f || (load < bestLoad + .0001f && walk < bestWalk))
             {
@@ -531,14 +595,15 @@ public class GuestSimulation : IWaveRequests
         }
     }
 
-    // Checks the party out and takes their rating, then they walk back to the harbor
-    // from their room, or from the building they queued or were served at.
-    // Guests who never got a room are at the harbor already.
+    // Checks the party out, then they walk back to the harbor from their room, or from the building they
+    // queued or were served at. Guests who never got a room are at the harbor already.
+    // Leaving unhappy means giving up on what they waited for, which counts at the unit floor.
     private void Leave(GuestData guest, bool happy)
     {
         string at = guest.state == GuestState.Queued || guest.state == GuestState.InService ? guest.building : guest.room;
         bool atHarbor = guest.state == GuestState.WaitingForRoom;
-        Rate(guest, happy);
+        if (!happy) GiveUp(guest);
+        Count(guest, happy);
 
         guest.room = null;
         guest.building = null;
@@ -546,19 +611,37 @@ public class GuestSimulation : IWaveRequests
         else StartWalk(guest, at, GuestState.Leaving);
     }
 
-    // Stars lost to all their waiting and to unmet needs, 1 star if they gave up. Each guest of a couple rates.
-    private void Rate(GuestData guest, bool happy)
+    private void Count(GuestData guest, bool happy)
     {
-        int people = guest.People;
-        if (happy) Data.happyGuests += people;
-        else Data.unhappyGuests += people;
-
-        float stars = happy ? settings.RatingFor(guest.waited, GuestNeedsInfo.CountMissing(guest.met)) : 1f;
-        Data.ratingSum += stars * people;
-        Data.ratedGuests += people;
-        Data.reputationChange += settings.ReputationFor(stars) * people;
-
+        if (happy)
+        {
+            Data.happyGuests += guest.People;
+            if (guest.vip) Data.vipHappyGuests += guest.People;
+        }
+        else Data.unhappyGuests += guest.People;
         guest.state = GuestState.Left;
+    }
+
+    // The need the guest was waiting for counts at the unit floor.
+    private void GiveUp(GuestData guest)
+    {
+        if (guest.state == GuestState.WaitingForRoom) Judge(BuildingCategory.Rooms, float.MaxValue, guest.People);
+        else if (guest.state == GuestState.Queued) Judge(guest.current, float.MaxValue, guest.People);
+    }
+
+    // One unit of need per guest, scored by how long it was waited for.
+    private void Judge(BuildingCategory category, float waitedSeconds, int units)
+    {
+        float score = WaveSatisfaction.UnitScore(settings, waitedSeconds);
+        float weight = settings.WeightFor(category);
+        Data.satisfactionSum += score * weight * units;
+        Data.satisfactionWeight += weight * units;
+        Data.satisfactionUnits += units;
+
+        NeedSatisfaction need = Data.needs.Find(n => n.category == category);
+        if (need == null) Data.needs.Add(need = new NeedSatisfaction { category = category });
+        need.sum += score * units;
+        need.units += units;
     }
 
     // Optional services in the order they are rolled for, so a loaded wave rolls the same way.
@@ -603,7 +686,7 @@ public class GuestSimulation : IWaveRequests
             {
                 roomUse.TryGetValue(point.key, out count);
                 // Guests without a room count against every room, by its share of the beds.
-                if (roomCapacity > 0) extra = waitingForRoom * (float)point.capacity / roomCapacity;
+                if (roomCapacity > 0) extra = bedsWanted * (float)point.capacity / roomCapacity;
             }
             else
             {

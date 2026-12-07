@@ -198,57 +198,135 @@ public class GuestSimulationTests
     }
 
     [Test]
-    public void NoWaiting_EveryoneRatesFiveStars()
+    public void NoWaiting_IsAPerfectStay()
     {
         var simulation = GuestSimulation.Create(settings, "island", 1, 42);
 
         Run(simulation, Resort(rooms: 5, food: 5, drinks: 5));
 
-        Assert.That(simulation.RatedGuests, Is.EqualTo(2));
-        Assert.That(simulation.AverageRating, Is.EqualTo(5f));
-        Assert.That(simulation.ReputationChange, Is.EqualTo(2 * settings.ReputationFor(5f)));
+        // Two guests, each a room, food and drinks.
+        Assert.That(simulation.SatisfactionUnits, Is.EqualTo(6));
+        Assert.That(simulation.Satisfaction, Is.EqualTo(1f));
+        Assert.That(simulation.Stars, Is.EqualTo(5));
+        Assert.That(simulation.IsPerfectStay, Is.True);
+        Assert.That(simulation.Reputation, Is.EqualTo(WaveSatisfaction.Reputation(settings, 2, 1f)));
     }
 
     [Test]
-    public void WaitingInQueues_LowersTheRating()
+    public void WaitingInQueues_LowersSatisfaction()
     {
         settings.baseGuests = 4;
         settings.arrivalShare = .01f;
         settings.serviceSeconds = 5f;
         settings.queuePatienceSeconds = 60f;
+        settings.patienceGraceSeconds = 1f;
+        settings.patienceLimitSeconds = 20f;
         var simulation = GuestSimulation.Create(settings, "island", 1, 42);
 
         Run(simulation, Resort(rooms: 4, food: 1, drinks: 1));
 
         Assert.That(simulation.UnhappyGuests, Is.EqualTo(0));
-        Assert.That(simulation.AverageRating, Is.LessThan(5f));
-        Assert.That(simulation.AverageRating, Is.GreaterThan(1f));
+        Assert.That(simulation.Satisfaction, Is.LessThan(1f));
+        Assert.That(simulation.IsPerfectStay, Is.False);
     }
 
     [Test]
-    public void GivingUp_RatesOneStar()
+    public void GivingUp_CountsAtTheUnitFloor()
     {
         settings.roomPatienceSeconds = 1f;
         settings.arrivalShare = .01f;
+        settings.unitFloor = .25f;
+        settings.waveFloor = .4f;
         var simulation = GuestSimulation.Create(settings, "island", 1, 42);
 
         Run(simulation, Resort(rooms: 1, food: 5, drinks: 5));
 
-        // One guest got the room without waiting, the other gave up on it.
-        Assert.That(simulation.RatedGuests, Is.EqualTo(2));
-        Assert.That(simulation.AverageRating, Is.EqualTo(3f));
-        Assert.That(simulation.ReputationChange, Is.EqualTo(settings.ReputationFor(5f) + settings.ReputationFor(1f)));
+        // One guest got the room without waiting and was served food and drinks, the other gave up on the room.
+        Assert.That(simulation.SatisfactionUnits, Is.EqualTo(4));
+        Assert.That(simulation.Satisfaction, Is.EqualTo((3f + .25f) / 4f).Within(.001f));
     }
 
     [Test]
-    public void Rating_DropsWithTotalWaitingAndStaysBetweenOneAndFive()
+    public void UnitScore_FullWithinTheGrace_ThenFallsToTheFloor()
     {
-        settings.waitSecondsPerStar = 8f;
+        settings.patienceGraceSeconds = 10f;
+        settings.patienceLimitSeconds = 30f;
+        settings.unitFloor = .25f;
 
-        Assert.That(settings.RatingAfterWaiting(0f), Is.EqualTo(5f));
-        Assert.That(settings.RatingAfterWaiting(8f), Is.EqualTo(4f));
-        Assert.That(settings.RatingAfterWaiting(4f + 4f), Is.EqualTo(settings.RatingAfterWaiting(8f)), "two short waits count like one long");
-        Assert.That(settings.RatingAfterWaiting(1000f), Is.EqualTo(1f));
+        Assert.That(WaveSatisfaction.UnitScore(settings, 0f), Is.EqualTo(1f));
+        Assert.That(WaveSatisfaction.UnitScore(settings, 10f), Is.EqualTo(1f));
+        Assert.That(WaveSatisfaction.UnitScore(settings, 20f), Is.EqualTo(.625f).Within(.0001f), "halfway, halfway down");
+        Assert.That(WaveSatisfaction.UnitScore(settings, 30f), Is.EqualTo(.25f));
+        Assert.That(WaveSatisfaction.UnitScore(settings, 1000f), Is.EqualTo(.25f));
+    }
+
+    [Test]
+    public void WaveScore_NeverBelowTheWaveFloor_WhichIsOneStar()
+    {
+        settings.unitFloor = .25f;
+        settings.waveFloor = .4f;
+
+        // Every unit waited too long.
+        float score = WaveSatisfaction.WaveScore(settings, 10 * .25f, 10f);
+        Assert.That(score, Is.EqualTo(.4f));
+        Assert.That(WaveSatisfaction.Stars(settings, score), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Stars_FollowTheThresholds()
+    {
+        settings.starThresholds = new[] { .40f, .55f, .70f, .80f, .90f };
+
+        Assert.That(WaveSatisfaction.Stars(settings, .4f), Is.EqualTo(1));
+        Assert.That(WaveSatisfaction.Stars(settings, .54f), Is.EqualTo(1));
+        Assert.That(WaveSatisfaction.Stars(settings, .55f), Is.EqualTo(2));
+        Assert.That(WaveSatisfaction.Stars(settings, .7f), Is.EqualTo(3));
+        Assert.That(WaveSatisfaction.Stars(settings, .85f), Is.EqualTo(4));
+        Assert.That(WaveSatisfaction.Stars(settings, .9f), Is.EqualTo(5));
+        Assert.That(WaveSatisfaction.IsPerfect(.99f), Is.False);
+        Assert.That(WaveSatisfaction.IsPerfect(1f), Is.True);
+    }
+
+    [Test]
+    public void Reputation_PerGuestByStars_APerfectStayAddsABonus()
+    {
+        settings.reputationPerGuestByStars = new[] { .5f, 1f, 1.5f, 2f, 3f };
+        settings.perfectStayBonus = .5f;
+
+        Assert.That(WaveSatisfaction.Reputation(settings, 10, .4f), Is.EqualTo(5), "1 star");
+        Assert.That(WaveSatisfaction.Reputation(settings, 10, .95f), Is.EqualTo(30), "5 stars");
+        Assert.That(WaveSatisfaction.Reputation(settings, 10, 1f), Is.EqualTo(45), "perfect");
+        Assert.That(WaveSatisfaction.Reputation(settings, 0, 1f), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void NeedWeights_CountHeavierNeedsMore()
+    {
+        settings.needWeights = new[] { new GuestSettings.NeedWeight { category = BuildingCategory.Food, weight = 3f } };
+        settings.waveFloor = 0f;
+        settings.unitFloor = 0f;
+        settings.starThresholds = new[] { .1f, .2f, .3f, .4f, .5f };
+
+        Assert.That(settings.WeightFor(BuildingCategory.Food), Is.EqualTo(3f));
+        Assert.That(settings.WeightFor(BuildingCategory.Drinks), Is.EqualTo(1f));
+        // A perfect meal weighs three times a drink left waiting too long.
+        Assert.That(WaveSatisfaction.WaveScore(settings, 3f * 1f + 1f * 0f, 4f), Is.EqualTo(.75f));
+    }
+
+    [Test]
+    public void Validate_UnitFloorBelowWaveFloorBelowThreeStars()
+    {
+        settings.unitFloor = .25f;
+        settings.waveFloor = .4f;
+        settings.starThresholds = new[] { .40f, .55f, .70f, .80f, .90f };
+        Assert.That(settings.Validate(), Is.Empty);
+
+        settings.unitFloor = .6f;
+        Assert.That(settings.Validate(), Is.Not.Empty, "a unit floor above the wave floor makes the wave floor dead");
+
+        settings.unitFloor = .25f;
+        settings.waveFloor = .75f;
+        Assert.That(settings.Validate(), Is.Not.Empty, "the wave floor must stay below 3 stars");
     }
 
     [Test]
@@ -283,8 +361,8 @@ public class GuestSimulationTests
 
         Assert.That(simulation.AllGuestsServed, Is.True);
         Assert.That(simulation.ServedRequests, Is.EqualTo(0), "nobody asks for anything once the window closed");
-        Assert.That(simulation.RatedGuests, Is.EqualTo(2));
-        Assert.That(simulation.AverageRating, Is.EqualTo(3f), "food and drinks were missed");
+        Assert.That(simulation.SatisfactionUnits, Is.EqualTo(2), "only the rooms, nothing else was asked for");
+        Assert.That(simulation.Satisfaction, Is.EqualTo(1f));
     }
 
     [Test]
@@ -337,34 +415,6 @@ public class GuestSimulationTests
     }
 
     [Test]
-    public void MissingService_UnmetNeedLowersTheRating()
-    {
-        settings.starsPerMissedNeed = 1f;
-        var simulation = GuestSimulation.Create(settings, "island", 1, 42);
-        var noDrinks = new List<ServicePoint>
-        {
-            new ServicePoint("room", BuildingCategory.Rooms, 5, 1f),
-            new ServicePoint("food", BuildingCategory.Food, 5, 1f)
-        };
-
-        Run(simulation, noDrinks);
-
-        Assert.That(simulation.HappyGuests, Is.EqualTo(2));
-        Assert.That(simulation.GetMetCount(GuestNeeds.Drinks), Is.EqualTo(0));
-        Assert.That(simulation.AverageRating, Is.EqualTo(4f));
-    }
-
-    [Test]
-    public void RatingFor_TakesStarsForUnmetNeedsAndStaysAboveOne()
-    {
-        settings.starsPerMissedNeed = 1f;
-
-        Assert.That(settings.RatingFor(0f, 0), Is.EqualTo(5f));
-        Assert.That(settings.RatingFor(0f, 2), Is.EqualTo(3f));
-        Assert.That(settings.RatingFor(1000f, 3), Is.EqualTo(1f));
-    }
-
-    [Test]
     public void CountMissing_CountsBasicNeedsOnly()
     {
         Assert.That(GuestNeedsInfo.CountMissing(GuestNeeds.None), Is.EqualTo(3));
@@ -410,16 +460,6 @@ public class GuestSimulationTests
         Assert.That(simulation.ServedRequests, Is.EqualTo(4));
     }
 
-    [Test]
-    public void ReputationFor_UsesRoundedStars()
-    {
-        settings.reputationByStars = new[] { -1, 0, 1, 2, 3 };
-
-        Assert.That(settings.ReputationFor(1f), Is.EqualTo(-1));
-        Assert.That(settings.ReputationFor(3.4f), Is.EqualTo(1));
-        Assert.That(settings.ReputationFor(4.6f), Is.EqualTo(3));
-    }
-
     // Every walk between two different places is the same length, unless set for a pair.
     private class FakeRoutes : IGuestRoutes
     {
@@ -445,7 +485,7 @@ public class GuestSimulationTests
 
         Assert.That(simulation.AllGuestsServed, Is.True);
         Assert.That(simulation.HappyGuests, Is.EqualTo(2));
-        Assert.That(simulation.AverageRating, Is.EqualTo(5f));
+        Assert.That(simulation.Satisfaction, Is.EqualTo(1f));
     }
 
     [Test]
@@ -482,7 +522,7 @@ public class GuestSimulationTests
 
         for (int i = 0; i < 51; i++) simulation.Tick(Step, true, 0f, Window, points, routes);
         Assert.That(guest.state, Is.Not.EqualTo(GuestState.GoingToService));
-        Assert.That(guest.waited, Is.EqualTo(0f));
+        Assert.That(simulation.Satisfaction, Is.EqualTo(1f), "walking there is not waiting");
     }
 
     [Test]
@@ -535,13 +575,13 @@ public class GuestSimulationTests
         }
 
         Assert.That(leaving, Is.Not.Null);
-        Assert.That(simulation.RatedGuests, Is.EqualTo(1), "rated when they check out");
+        Assert.That(simulation.HappyGuests, Is.EqualTo(1), "counted when they check out");
         Assert.That(simulation.AllGuestsServed, Is.False);
         Assert.That(simulation.HasOpenRequests, Is.True, "the wave waits until they reached the harbor");
 
         for (int i = 0; i < 51; i++) simulation.Tick(Step, true, 0f, Window, points, routes);
         Assert.That(simulation.AllGuestsServed, Is.True);
-        Assert.That(simulation.RatedGuests, Is.EqualTo(1));
+        Assert.That(simulation.HappyGuests, Is.EqualTo(1));
     }
 
     [Test]
@@ -554,7 +594,7 @@ public class GuestSimulationTests
 
         Assert.That(simulation.TotalGuests, Is.EqualTo(2));
         Assert.That(simulation.HappyGuests, Is.EqualTo(2));
-        Assert.That(simulation.RatedGuests, Is.EqualTo(2));
+        Assert.That(simulation.SatisfactionUnits, Is.EqualTo(6), "a room, food and drinks for each of the two");
         Assert.That(simulation.GetMetCount(GuestNeeds.Accommodation), Is.EqualTo(2));
         Assert.That(simulation.GetMetCount(GuestNeeds.Food), Is.EqualTo(2));
         Assert.That(simulation.ServedRequests, Is.EqualTo(4));
