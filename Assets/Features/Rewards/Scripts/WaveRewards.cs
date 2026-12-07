@@ -6,9 +6,20 @@ using UnityEngine;
 //   earned = requests served × coins per request × multiplier by stars (× 1 + bonus for a perfect stay)
 //   paid   = max(earned, guests × guaranteed coins per guest)
 //
+//   energy = energy by stars (+ perfect stay energy), nothing when nobody came
+//
 // Reputation is counted from the guests' satisfaction as before, the reward only carries it.
 public static class WaveRewards
 {
+    // Energy the wave pays. A flat amount by stars, so bigger waves do not flood the player with energy.
+    public static int EarnedEnergy(RewardSettings settings, int guests, int stars, bool perfectStay)
+    {
+        if (guests <= 0) return 0;
+        int energy = settings.EnergyForStars(stars);
+        if (perfectStay) energy += settings.perfectStayEnergy;
+        return Mathf.Max(0, energy);
+    }
+
     // Coins the requests and stars earned, before the guaranteed minimum.
     public static long EarnedCoins(RewardSettings settings, int servedRequests, int stars, bool perfectStay) =>
         EarnedCoins(settings, (double)servedRequests, stars, perfectStay);
@@ -72,7 +83,8 @@ public static class WaveRewards
             vipTipCoins = System.Math.Max(0, coins - regular),
             vipTipEnergy = VipTipEnergy(settings, guests, vipGuests, satisfaction),
             guaranteed = guaranteed > earned,
-            reputation = Mathf.Max(0, reputation)
+            reputation = Mathf.Max(0, reputation),
+            energy = EarnedEnergy(settings, guests, stars, perfectStay)
         };
 
         // Copies, so the reward keeps its numbers however the wave's own data changes.

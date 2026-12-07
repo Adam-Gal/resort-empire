@@ -40,6 +40,9 @@ public class WaveReward
     public bool guaranteed;
 
     public int reputation;
+
+    //Energy paid on claim, by the wave's stars. Rewards saved before energy existed read 0
+    public int energy;
 }
 
 // Rewards not claimed yet, written to application.persistentDataPath as json.

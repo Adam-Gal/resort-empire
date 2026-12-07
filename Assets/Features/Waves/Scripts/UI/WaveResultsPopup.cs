@@ -38,6 +38,10 @@ public class WaveResultsPopup : MonoBehaviour
     [SerializeField] private TMP_Text reputationText;
     [SerializeField] private TMP_Text coinsText;
 
+    //Energy the wave earned, the whole row hides when it earned none
+    [SerializeField] private GameObject energyRow;
+    [SerializeField] private TMP_Text energyText;
+
     //Shown when the guaranteed minimum paid more than the wave earned
    // [SerializeField] private GameObject guaranteedNote;
 
@@ -151,6 +155,9 @@ public class WaveResultsPopup : MonoBehaviour
         // Regular pay of all guests, VIPs included; what the VIPs paid on top shows as tips below.
         if (coinsText != null) coinsText.text = Coins(reward.coins - reward.vipTipCoins);
      //   if (guaranteedNote != null) guaranteedNote.SetActive(reward.guaranteed);
+        // Energy for the wave itself sits with the regular pay, the VIPs' energy tip in their own zone.
+        if (energyRow != null) energyRow.SetActive(reward.energy > 0);
+        if (energyText != null) energyText.text = $"+{reward.energy}";
         ShowVipTips(reward.vipGuests > 0, reward.vipTipCoins, reward.vipTipEnergy);
     }
 
