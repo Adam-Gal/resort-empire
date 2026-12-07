@@ -35,7 +35,7 @@ public static class WaveRewards
 
     // Coins a wave pays at least, for the guests who came. Nothing when nobody came.
     public static long GuaranteedCoins(RewardSettings settings, int guests) =>
-        guests > 0 ? (long)guests * settings.guaranteedCoinsPerGuest : 0;
+        GuaranteedCoins(settings, (double)guests);
 
     // The same for guests counted in what a regular guest is worth, so a VIP counts several.
     public static long GuaranteedCoins(RewardSettings settings, double guests) =>

@@ -151,13 +151,13 @@ public class WaveResultsPopup : MonoBehaviour
         if (perfectBadge != null) perfectBadge.SetActive(reward.perfectStay);
         FillNeeds(reward.needs);
 
-        if (reputationText != null) reputationText.text = $"+{reward.reputation}";
+        if (reputationText != null) reputationText.text = Gain(reward.reputation);
         // Regular pay of all guests, VIPs included; what the VIPs paid on top shows as tips below.
-        if (coinsText != null) coinsText.text = Coins(reward.coins - reward.vipTipCoins);
+        if (coinsText != null) coinsText.text = Gain(reward.coins - reward.vipTipCoins);
      //   if (guaranteedNote != null) guaranteedNote.SetActive(reward.guaranteed);
         // Energy for the wave itself sits with the regular pay, the VIPs' energy tip in their own zone.
         if (energyRow != null) energyRow.SetActive(reward.energy > 0);
-        if (energyText != null) energyText.text = $"+{reward.energy}";
+        if (energyText != null) energyText.text = Gain(reward.energy);
         ShowVipTips(reward.vipGuests > 0, reward.vipTipCoins, reward.vipTipEnergy);
     }
 
@@ -166,9 +166,9 @@ public class WaveResultsPopup : MonoBehaviour
     {
         if (vipTipsTitle != null) vipTipsTitle.SetActive(show);
         if (vipResourcesZone != null) vipResourcesZone.SetActive(show);
-        if (vipCoinsText != null) vipCoinsText.text = Coins(tips);
+        if (vipCoinsText != null) vipCoinsText.text = Gain(tips);
         if (vipEnergyCard != null) vipEnergyCard.SetActive(show && energy > 0);
-        if (vipEnergyText != null) vipEnergyText.text = $"+{energy}";
+        if (vipEnergyText != null) vipEnergyText.text = Gain(energy);
         if (dialogPanel == null) return;
 
         float extra = show ? vipExtraHeight : 0f;
@@ -177,7 +177,8 @@ public class WaveResultsPopup : MonoBehaviour
         dialogPanel.anchoredPosition = panelPosition - new Vector2(0f, extra * (1f - dialogPanel.pivot.y));
     }
 
-    private static string Coins(long coins) => $"+{coins.ToString("#,0", Spaces)}";
+    // A gain on a resource card, thousands apart like the counters: "+1 250".
+    private static string Gain(long amount) => $"+{amount.ToString("#,0", Spaces)}";
 
     // One cell per need its guests asked for, basic ones first.
     private void FillNeeds(IReadOnlyList<NeedSatisfaction> needs)

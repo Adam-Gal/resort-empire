@@ -65,9 +65,9 @@ public class RewardManager : MonoBehaviour
         ResourceManager resources = ResourceManager.Instance;
         if (reward.coins > 0) resources.Add(ResourceType.Money, reward.coins);
         if (reward.reputation > 0) resources.Add(ResourceType.Reputation, reward.reputation);
-        // Earned energy is never cut by a cap, like the starter gift. The wave's and the VIPs' tip are paid apart.
-        if (reward.energy > 0) resources.Add(ResourceType.Energy, reward.energy, true);
-        if (reward.vipTipEnergy > 0) resources.Add(ResourceType.Energy, reward.vipTipEnergy, true);
+        // The wave's energy and the VIPs' tip in one payment. Earned energy is never cut by a cap, like the starter gift.
+        long energy = (long)reward.energy + reward.vipTipEnergy;
+        if (energy > 0) resources.Add(ResourceType.Energy, energy, true);
 
         Save();
         RewardClaimed?.Invoke(reward);
