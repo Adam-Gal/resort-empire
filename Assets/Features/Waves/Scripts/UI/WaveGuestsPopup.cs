@@ -16,10 +16,12 @@ public class WaveGuestsPopup : MonoBehaviour
     [SerializeField, Min(1f)] private float happySize = 46f;
 
     //Average stars of the guests who left so far
-    [SerializeField] private TMP_Text ratingText;
 
     //How many of the arrived guests had each basic need met, optional
     [SerializeField] private TMP_Text needsText;
+
+    //VIPs of the wave, arrived out of all, optional. Hidden in a wave without VIPs
+    [SerializeField] private TMP_Text vipText;
 
     //Parts of one bar, each spans its share of all the wave's guests
     [SerializeField] private RectTransform happyPart;
@@ -83,15 +85,26 @@ public class WaveGuestsPopup : MonoBehaviour
         {
             // The wave has just started and its guests are not made yet.
             ShowCounts(0, 0, 0, 0, 0, 0);
-            ShowRating(0, 0f);
             ShowNeeds(null);
+            ShowVips(null);
             return;
         }
 
         int waiting = guests.Waiting;
         ShowCounts(guests.TotalGuests, guests.HappyGuests, guests.InResort - waiting, waiting, guests.UnhappyGuests, guests.StillToCome);
-        ShowRating(guests.RatedGuests, guests.AverageRating);
         ShowNeeds(guests);
+        ShowVips(guests);
+    }
+
+    // "VIP hostia 1/2", out of the VIPs the wave brings.
+    private void ShowVips(GuestSimulation simulation)
+    {
+        if (vipText == null) return;
+
+    //  bool any = simulation != null && simulation.HasVips;
+    //  vipText.gameObject.SetActive(any);
+    //  if (any) 
+        vipText.text = $"{simulation.VipGuests}/{simulation.TotalGuests} VIP hostia ";
     }
 
     // "Ubytovanie 5/8 · Jedlo 4/8 · Nápoje 3/8", out of the guests who arrived so far.
@@ -107,15 +120,6 @@ public class WaveGuestsPopup : MonoBehaviour
             parts.Add($"{GuestNeedsInfo.DisplayName(need)} {met}/{arrived}");
         }
         needsText.text = string.Join("  ·  ", parts);
-    }
-
-    // Written with a decimal comma, a dash until the first guest has left.
-    private void ShowRating(int rated, float average)
-    {
-        string stars = rated > 0
-            ? average.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')
-            : "–";
-        ratingText.text = $"Hodnotenie {stars} / 5";
     }
 
     private void ShowCounts(int total, int happy, int staying, int waiting, int unhappy, int coming)

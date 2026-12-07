@@ -39,6 +39,22 @@ public static class GuestNeedsInfo
         }
     }
 
+    // Name of what guests asked a service building for, as the wave results list it.
+    public static string ServiceName(BuildingCategory category)
+    {
+        switch (category)
+        {
+            case BuildingCategory.Rooms: return "Ubytovanie";
+            case BuildingCategory.Food: return "Jedlo";
+            case BuildingCategory.Drinks: return "Nápoje";
+            case BuildingCategory.Pool: return "Bazén";
+            case BuildingCategory.Spa: return "Wellness";
+            case BuildingCategory.Tennis: return "Tenis";
+            case BuildingCategory.Activities: return "Aktivity";
+            default: return category.ToString();
+        }
+    }
+
     // How many of the basic needs are missing.
     public static int CountMissing(GuestNeeds met)
     {
@@ -76,8 +92,9 @@ public enum GuestState
     Leaving
 }
 
-// One party of a running wave, a single guest or a couple. A couple counts as two guests:
-// two beds, two places at a service and two ratings.
+// One party of a running wave, a single guest, a couple or a VIP. A couple counts as two guests:
+// two beds, two places at a service and two ratings. A VIP is one guest who takes the places of several
+// (GuestSettings.vipSpace) everywhere and brings more coins, but is rated once like any other guest.
 [Serializable]
 public class GuestData
 {
@@ -89,6 +106,13 @@ public class GuestData
 
     //Which figure is drawn for a single guest, 0 a man, 1 a woman
     public int look;
+
+    //A VIP guest, always alone
+    public bool vip;
+
+    //Places each guest of the party takes at a building, beds included. Fixed on arrival, so changing
+    //the settings mid wave does not move guests already there. Saves from before VIPs have 0, read as 1
+    public int spaceEach = 1;
 
     //Order of arrival, then order of joining the current queue
     public int ticket;
@@ -104,20 +128,21 @@ public class GuestData
     //Services still to ask for, in order
     public List<BuildingCategory> requests = new List<BuildingCategory>();
 
-    //Seconds waited, rested, still to be served or still to walk, depending on the state
+    //Seconds waited for the current need, rested, still to be served or still to walk, depending on the state
     public float timer;
 
     //Where the current walk started, a building key or the harbor, and how long the whole walk takes
     public string from;
     public float walkSeconds;
 
-    //All seconds spent waiting so far, for a room and in queues, what the rating is made of
-    public float waited;
-
     //Basic needs met so far, a room on arrival, then food and drinks when served
     public GuestNeeds met;
 
+    // Head count, what the guest counters and ratings use.
     public int People => size > 1 ? size : 1;
+
+    // Places the party takes at a building, what capacity and loads use.
+    public int Space => People * (spaceEach > 1 ? spaceEach : 1);
 }
 
 // Guests of the wave running on one island.
@@ -131,30 +156,54 @@ public class GuestWaveData
     public int nextTicket;
     public int nextId;
 
+    //VIPs among the total guests, rolled when the wave is made, and how many of them arrived.
+    //Saves from before VIPs have 0, so their waves go on without any
+    public int vipGuests;
+    public int vipArrived;
+
     //State of the random numbers, so a loaded wave goes on the same way
     public uint random;
 
     public int servedRequests;
+
+    //Requests served to VIPs, also counted in servedRequests
+    public int vipServedRequests;
 
     //Guests who got a room, were served food and were served drinks, each counted once
     public int housedGuests;
     public int fedGuests;
     public int refreshedGuests;
 
-    //Served requests already paid for, the rest is paid on the next frame
+    //Requests older versions already paid during the wave, the reward leaves them out. 0 for new waves
     public int paidRequests;
 
     public int happyGuests;
     public int unhappyGuests;
 
-    //Stars of every guest who left, summed, and how many rated
-    public float ratingSum;
-    public int ratedGuests;
+    //VIPs who left happy, also counted in happyGuests
+    public int vipHappyGuests;
 
-    //Reputation the ratings earned so far, given when the wave ends
-    public int reputationChange;
+    //Satisfaction of every unit of need judged so far, weighted, and the weights. One served or given up
+    //request of one guest is a unit, so a couple's meal is two
+    public float satisfactionSum;
+    public float satisfactionWeight;
+    public int satisfactionUnits;
+
+    //The same per need, for the wave results
+    public List<NeedSatisfaction> needs = new List<NeedSatisfaction>();
 
     public List<GuestData> guests = new List<GuestData>();
+}
+
+// Satisfaction of one need over a wave: its units' scores summed and how many there were.
+[Serializable]
+public class NeedSatisfaction
+{
+    public BuildingCategory category;
+    public float sum;
+    public int units;
+
+    public float Average => units > 0 ? sum / units : 0f;
 }
 
 // Guests of all running waves, written to application.persistentDataPath as json.

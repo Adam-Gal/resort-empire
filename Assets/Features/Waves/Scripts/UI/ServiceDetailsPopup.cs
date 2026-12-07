@@ -85,7 +85,8 @@ public class ServiceDetailsPopup : MonoBehaviour
         int capacity = 0;
         foreach (PlacedBuilding building in buildings) capacity += building.Definition.CapacityAt(building.Level);
         titleText.text = $"{serviceName} · {IslandProgress.Instance.GetIslandName(islandId)}";
-        summaryText.text = $"Budovy: {buildings.Count} · Kapacita {capacity}";
+        summaryText.text = $"Budovy: {buildings.Count} · Kapacita {capacity} · " +
+            $"Zrýchlenia {waves.GetSpeedUpsUsed(islandId)}/{waves.Settings.maxSpeedUpsPerWave}";
 
         for (int i = 0; i < buildings.Count; i++)
         {

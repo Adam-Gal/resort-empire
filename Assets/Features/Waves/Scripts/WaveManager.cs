@@ -175,9 +175,15 @@ public class WaveManager : MonoBehaviour
         if (session == null) return "Vlna neprebieha";
         if (session.Phase == WavePhase.Arriving) return "Hostia ešte nepriplávali";
         if (session.WasSpedUp(BuildingKey(building))) return "Už použité";
+        if (session.SpeedUpCount >= settings.maxSpeedUpsPerWave) return SpeedUpLimitReached;
         if (!ResourceManager.Instance.CanAfford(ResourceType.Energy, settings.speedUpEnergy)) return NotEnoughEnergy;
         return null;
     }
+
+    public const string SpeedUpLimitReached = "Limit vlny";
+
+    // Speed ups used in the wave on the island, 0 when none runs.
+    public int GetSpeedUpsUsed(string islandId) => GetSession(islandId)?.SpeedUpCount ?? 0;
 
     public bool IsSpeedUpRunning(string islandId, PlacedBuilding building) =>
         GetSession(islandId)?.IsBoosted(BuildingKey(building)) == true;
@@ -194,12 +200,15 @@ public class WaveManager : MonoBehaviour
         IsSpeedUpRunning(islandId, building) ? settings.speedUpMultiplier : 1f;
 
     // Pays the energy and speeds the building up, nothing changes when it is not allowed.
+    // Short on energy, the energy check tells the player where to earn it.
     public bool TrySpeedUp(string islandId, PlacedBuilding building)
     {
-        if (GetSpeedUpProblem(islandId, building) != null) return false;
+        string problem = GetSpeedUpProblem(islandId, building);
+        if (problem == NotEnoughEnergy) ResourceManager.Instance.CheckEnergy(settings.speedUpEnergy);
+        if (problem != null) return false;
         if (!ResourceManager.Instance.TrySpend(ResourceType.Energy, settings.speedUpEnergy)) return false;
 
-        GetSession(islandId).TrySpeedUp(BuildingKey(building), settings.speedUpSeconds);
+        GetSession(islandId).TrySpeedUp(BuildingKey(building), settings.speedUpSeconds, settings.maxSpeedUpsPerWave);
         Save();
         WavesChanged?.Invoke();
         return true;

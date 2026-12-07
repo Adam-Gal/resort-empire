@@ -9,6 +9,7 @@ using UnityEngine.Rendering;
 // A party in its room or being served is inside, so its figure fades out at the door.
 // Guests step on land in front of the pier and fade out there when they leave.
 // Lines form on the path in front of a building's door and, for guests still without a room, on the path from the pier.
+// VIPs get their own figures and stand a little bigger, so the player spots them.
 public class GuestVisuals : MonoBehaviour
 {
     [Serializable]
@@ -24,12 +25,18 @@ public class GuestVisuals : MonoBehaviour
     [SerializeField] private Look[] women;
     [SerializeField] private Look[] couples;
 
+    //VIP figures. Left empty, VIPs wear the man or woman figures and stand out only by their size
+    [SerializeField] private Look[] vips;
+
     //Grid the buildings stand on, to tell whether a guest is in front of a building or behind it
     [SerializeField] private BuildGrid grid;
 
     [Header("Size")]
     //World height of a figure, the sprites are one unit tall
     [SerializeField, Min(.05f)] private float height = .6f;
+
+    //A VIP figure is this many times taller
+    [SerializeField, Min(.5f)] private float vipScale = 1.15f;
 
     //Ground taken by one guest in a line, a couple takes two
     [SerializeField, Min(.05f)] private float queueSpacing = .28f;
@@ -143,7 +150,7 @@ public class GuestVisuals : MonoBehaviour
             {
                 // Inside since before it was drawn, it gets a figure once it steps out.
                 if (inside) continue;
-                figure = Take(LookOf(party));
+                figure = Take(LookOf(party), party.vip ? height * vipScale : height);
                 figures[key] = figure;
             }
             figure.seen = true;
@@ -272,7 +279,8 @@ public class GuestVisuals : MonoBehaviour
 
     private Look LookOf(GuestData party)
     {
-        Look[] looks = party.People > 1 ? couples : party.look == 1 ? women : men;
+        Look[] looks = party.vip && vips != null && vips.Length > 0 ? vips
+            : party.People > 1 ? couples : party.look == 1 ? women : men;
         if (looks == null || looks.Length == 0) return null;
 
         // Spread over the colours by id, so a party keeps its clothes for the whole wave.
@@ -411,7 +419,7 @@ public class GuestVisuals : MonoBehaviour
         return best;
     }
 
-    private Figure Take(Look look)
+    private Figure Take(Look look, float figureHeight)
     {
         Figure figure;
         if (pool.Count > 0)
@@ -435,10 +443,12 @@ public class GuestVisuals : MonoBehaviour
             figure.body.sortingOrder = 1;
         }
 
+        // Pooled figures are reused for any party, so the size is set every time.
+        float grow = figureHeight / height;
         figure.sorting.sortingLayerName = sortingLayer;
         figure.sorting.sortingOrder = sortingOrder;
-        figure.body.transform.localScale = Vector3.one * height;
-        figure.shadow.transform.localScale = new Vector3(shadowSize.x, shadowSize.y, 1f);
+        figure.body.transform.localScale = Vector3.one * figureHeight;
+        figure.shadow.transform.localScale = new Vector3(shadowSize.x * grow, shadowSize.y * grow, 1f);
         figure.look = look;
         figure.placed = false;
         figure.alpha = 0f;

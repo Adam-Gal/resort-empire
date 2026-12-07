@@ -58,17 +58,23 @@ public class ServiceBuildingRow : MonoBehaviour
             activeText.text = $"{seconds / 60}:{seconds % 60:00}";
         }
 
+        // Short on energy the button stays tappable, a tap explains where energy comes from.
+        bool shortOnEnergy = speedUpProblem == WaveManager.NotEnoughEnergy;
         speedUpButton.gameObject.SetActive(offerSpeedUp && !running);
-        speedUpButton.interactable = speedUpProblem == null;
+        speedUpButton.interactable = speedUpProblem == null || shortOnEnergy;
         speedUpText.text = SpeedUpLabel(speedUpProblem, speedUpPrice);
+        speedUpText.alpha = shortOnEnergy ? ShortOnEnergyAlpha : 1f;
         speedUpButton.onClick.RemoveAllListeners();
         speedUpButton.onClick.AddListener(() => onSpeedUp());
 
         gameObject.SetActive(true);
     }
 
+    //Label of a speed up the player cannot afford, faded but still readable
+    private const float ShortOnEnergyAlpha = .5f;
+
     // The energy icon sits right of the label, so the price is just the number.
-    // Short on energy the button only greys out and keeps the price, so the player sees what it costs.
+    // Short on energy the label only fades and keeps the price, so the player sees what it costs.
     private static string SpeedUpLabel(string problem, int price) =>
         problem == null || problem == WaveManager.NotEnoughEnergy ? $"Zrýchliť · {price}" : problem;
 }
