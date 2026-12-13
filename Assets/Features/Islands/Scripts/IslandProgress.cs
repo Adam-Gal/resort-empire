@@ -28,6 +28,13 @@ public class IslandProgress : MonoBehaviour
 
         //Lock with the requirement, shown over the island while it is locked
         public IslandLockMarker lockMarker;
+
+        //Id of the island this one extends, like an islet behind a bridge. Once open it is more room to build on
+        //that island: its buildings serve that island's guests and it has no waves, name or tab of its own.
+        //Empty for an island of its own
+        public string extensionOf;
+
+        public bool IsExtension => !string.IsNullOrEmpty(extensionOf);
     }
 
     [Serializable]
@@ -137,23 +144,29 @@ public class IslandProgress : MonoBehaviour
     public bool IsUnlocked(string islandId) =>
         islandId == StartingIslandId || saveData.unlockedIslands.Contains(islandId);
 
-    // Open islands, the starting one first.
+    // Open islands, the starting one first. Extensions are part of the island they extend, so they are not listed.
     public List<string> GetOpenIslandIds()
     {
         var ids = new List<string> { StartingIslandId };
         foreach (Island island in islands)
         {
-            if (IsUnlocked(island.id)) ids.Add(island.id);
+            if (!island.IsExtension && IsUnlocked(island.id)) ids.Add(island.id);
         }
         return ids;
     }
 
-    // Open island under a world point. Anything outside the other islands belongs to the starting one.
+    // Whether the island has waves and guests of its own, false for extensions and unknown ids.
+    public bool IsWaveIsland(string islandId) =>
+        islandId == StartingIslandId || Array.Exists(islands, i => i.id == islandId && !i.IsExtension);
+
+    // Open island under a world point. Anything outside the other islands belongs to the starting one,
+    // an open extension belongs to the island it extends.
     public string GetOpenIslandIdAt(Vector3 world)
     {
         foreach (Island island in islands)
         {
-            if (island.area != null && IsUnlocked(island.id) && island.area.OverlapPoint(world)) return island.id;
+            if (island.area != null && IsUnlocked(island.id) && island.area.OverlapPoint(world))
+                return island.IsExtension ? island.extensionOf : island.id;
         }
         return StartingIslandId;
     }

@@ -233,6 +233,7 @@ MonoBehaviour:
     ruinedHarbor: {fileID: 1052575311}
     repairedHarbor: {fileID: 0}
     lockMarker: {fileID: 1594188038}
+    extensionOf: 
   - id: islet
     displayName: "Mal\xFD ostrov"
     requiredReputation: 0
@@ -240,6 +241,7 @@ MonoBehaviour:
     ruinedHarbor: {fileID: 0}
     repairedHarbor: {fileID: 0}
     lockMarker: {fileID: 1696144240}
+    extensionOf: island2
   - id: island3
     displayName: Ostrov 3
     requiredReputation: 100
@@ -247,6 +249,7 @@ MonoBehaviour:
     ruinedHarbor: {fileID: 1774978559}
     repairedHarbor: {fileID: 0}
     lockMarker: {fileID: 258043290}
+    extensionOf: 
   - id: island4
     displayName: Ostrov 4
     requiredReputation: 500
@@ -254,6 +257,7 @@ MonoBehaviour:
     ruinedHarbor: {fileID: 272054392}
     repairedHarbor: {fileID: 0}
     lockMarker: {fileID: 978181345}
+    extensionOf: 
   bridges:
   - id: island2_bridge
     displayName: Most
