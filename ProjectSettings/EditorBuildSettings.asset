@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Features/Loading/Scenes/ResortLoading.unity
+    guid: 1966e73a250554e4589686da0191199a
+  - enabled: 1
     path: Assets/Shared/Scenes/Game.unity
     guid: 8c9cfa26abfee488c85f1582747f6a02
   m_configObjects:
