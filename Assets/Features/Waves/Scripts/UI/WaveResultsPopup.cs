@@ -55,7 +55,7 @@ public class WaveResultsPopup : MonoBehaviour
     [SerializeField] private GameObject vipEnergyCard;
     [SerializeField] private TMP_Text vipEnergyText;
 
-    //Grows down by vipExtraHeight to make room for the tips, its top edge stays put.
+    //Grows by vipExtraHeight to make room for the tips and stays centered on screen.
     //Whatever is anchored to its bottom, like the claim button, moves down with that edge
     [SerializeField] private RectTransform dialogPanel;
     [SerializeField, Min(0f)] private float vipExtraHeight = 230f;
@@ -173,8 +173,8 @@ public class WaveResultsPopup : MonoBehaviour
 
         float extra = show ? vipExtraHeight : 0f;
         dialogPanel.sizeDelta = panelSize + new Vector2(0f, extra);
-        // Grown below only: the part of the growth above the pivot is moved back down, so the top edge stays.
-        dialogPanel.anchoredPosition = panelPosition - new Vector2(0f, extra * (1f - dialogPanel.pivot.y));
+        // Grows evenly up and down around its centered pivot, so the dialog stays in the middle of the screen.
+        dialogPanel.anchoredPosition = panelPosition - new Vector2(0f, extra * (.5f - dialogPanel.pivot.y));
     }
 
     // A gain on a resource card, thousands apart like the counters: "+1 250".

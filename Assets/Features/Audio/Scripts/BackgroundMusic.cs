@@ -4,13 +4,18 @@ using UnityEngine;
 // so they take turns for as long as the game runs. Each change crossfades into the next track.
 // Makes its own two AudioSources, one fades out while the other fades in.
 // Runs on unscaled time, so a paused or sped up game doesn't change the music.
+// The player sets the music level in the menu, it scales the volume and is kept between sessions.
 public class BackgroundMusic : MonoBehaviour
 {
+    private const string LevelKey = "music_level";
+
+    public static BackgroundMusic Instance { get; private set; }
+
     //Tracks in the order they are played, the first one starts the game
     [SerializeField] private AudioClip[] tracks;
 
-    //Volume of the music, kept low as it plays under the game sounds
-    [SerializeField, Range(0f, 1f)] private float volume = .3f;
+    //Volume of the music at the full level the player can set, kept low as it plays under the game
+    [SerializeField, Range(0f, 1f)] private float volume = .15f;
 
     //Seconds one track fades into the next
     [SerializeField, Min(0f)] private float crossfadeSeconds = 3f;
@@ -23,9 +28,24 @@ public class BackgroundMusic : MonoBehaviour
     private int trackIndex = -1;
     private float fadeTime;
     private float fadeLength;
+    private float level = 1f;
+
+    // Music level the player set, 0 is silent and 1 plays at the full volume.
+    public float Level
+    {
+        get => level;
+        set
+        {
+            level = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(LevelKey, level);
+            ApplyVolume();
+        }
+    }
 
     private void Awake()
     {
+        Instance = this;
+        level = Mathf.Clamp01(PlayerPrefs.GetFloat(LevelKey, 1f));
         current = CreateSource();
         previous = CreateSource();
     }
@@ -34,6 +54,12 @@ public class BackgroundMusic : MonoBehaviour
     {
         if (HasTracks())
             PlayNext(fadeInSeconds);
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+        PlayerPrefs.Save();
     }
 
     private void Update()
@@ -68,11 +94,17 @@ public class BackgroundMusic : MonoBehaviour
     private void Fade()
     {
         fadeTime += Time.unscaledDeltaTime;
-        float t = fadeLength > 0f ? Mathf.Clamp01(fadeTime / fadeLength) : 1f;
-        current.volume = volume * t;
-        previous.volume = volume * (1f - t);
-        if (t >= 1f && previous.isPlaying)
+        ApplyVolume();
+        if (fadeTime >= fadeLength && previous.isPlaying)
             previous.Stop();
+    }
+
+    private void ApplyVolume()
+    {
+        if (current == null) return;
+        float t = fadeLength > 0f ? Mathf.Clamp01(fadeTime / fadeLength) : 1f;
+        current.volume = volume * level * t;
+        previous.volume = volume * level * (1f - t);
     }
 
     private int NextIndex()
