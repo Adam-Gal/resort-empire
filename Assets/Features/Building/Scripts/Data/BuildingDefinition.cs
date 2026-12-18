@@ -90,7 +90,7 @@ public class BuildingDefinition : ScriptableObject
     //Side with the door, None lets the path reach any side
     public DoorSide doorSide;
 
-    //Cells from the lower end of that side to the door, which is two cells wide
+    //Cells from the lower end of that side to the door, the path ends on the cell in front of it
     [Min(0)] public int doorOffset;
 
     //First one is what gets built, leave empty if it can't be upgraded

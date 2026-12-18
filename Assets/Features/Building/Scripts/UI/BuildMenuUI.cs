@@ -43,8 +43,12 @@ public class BuildMenuUI : MonoBehaviour
     [Header("Placement")]
     [SerializeField] private GameObject placementBar;
     [SerializeField] private TMP_Text placementHint;
-    [SerializeField] private Button confirmButton;
-    [SerializeField] private Button cancelButton;
+
+    //Bottom right corner, where the build button is: the confirm button with cancel right of it, like the path tool
+    [SerializeField] private RectTransform placementCorner;
+    [SerializeField] private Sprite confirmIcon;
+    [SerializeField] private Sprite cancelIcon;
+    [SerializeField] private Color buildColor = new Color32(0x3F, 0x9C, 0x4E, 0xFF);
 
     [Header("Demolish dialog")]
     [SerializeField] private GameObject demolishDialog;
@@ -62,7 +66,12 @@ public class BuildMenuUI : MonoBehaviour
     [Header("Workers")]
     [SerializeField] private BuildingEmployeesPopup workersPopup;
 
+    [Header("Paths")]
+    [SerializeField] private PathToolUI pathTool;
+
     private readonly List<BuildActionButton> actions = new List<BuildActionButton>();
+    private BuildActionButton placementConfirm;
+    private BuildActionButton placementCancel;
     private readonly List<BuildShopCard> cards = new List<BuildShopCard>();
     private int usedActions;
     private Vector3? placeAt;
@@ -76,8 +85,8 @@ public class BuildMenuUI : MonoBehaviour
     {
         openButton.onClick.AddListener(() => OpenShop(placeAt));
         closeShopButton.onClick.AddListener(CloseAll);
-        confirmButton.onClick.AddListener(OnConfirm);
-        cancelButton.onClick.AddListener(EndPlacement);
+        placementConfirm = Instantiate(actionTemplate, placementCorner);
+        placementCancel = Instantiate(actionTemplate, placementCorner);
 
         // First tab is everything, the rest follow BuildingCategory.
         for (int i = 0; i < tabButtons.Length; i++)
@@ -86,7 +95,7 @@ public class BuildMenuUI : MonoBehaviour
             tabButtons[i].onClick.AddListener(() => ShowShopTab(filter));
         }
 
-        placement.CanConfirmChanged += value => confirmButton.interactable = value;
+        placement.CanConfirmChanged += value => placementConfirm.SetInteractable(value);
         placement.Tapped += ShowSelection;
         BuildingUpgrade.Instance.UpgradeFinished += OnUpgradeFinished;
 
@@ -110,11 +119,15 @@ public class BuildMenuUI : MonoBehaviour
     {
         // Nothing new is built on an island while its wave runs.
         bool wave = waveHud.IsWaveActive;
-        openButton.gameObject.SetActive(!wave);
+        bool paths = pathTool != null && pathTool.IsOpen;
+        openButton.gameObject.SetActive(!wave && !paths && !placementBar.activeSelf);
         if (wave && shopPanel.activeSelf) CloseAll();
 
-        waveHud.SetCovered(selectionBar.activeSelf || placementBar.activeSelf || shopPanel.activeSelf);
+        waveHud.SetCovered(selectionBar.activeSelf || placementBar.activeSelf || shopPanel.activeSelf || paths);
     }
+
+    // A building is being placed or the shop is open, other tools wait.
+    public bool IsBusy => placementBar.activeSelf || shopPanel.activeSelf;
 
     public void ShowSelection(Vector2Int cell, UnityEngine.Object occupant, Vector3 world)
     {
@@ -143,6 +156,8 @@ public class BuildMenuUI : MonoBehaviour
             ShowBuilding(building);
         else if (occupant is RuinedBuilding ruin)
             ShowRuin(ruin);
+        else if (pathTool != null && pathTool.TryOpenAt(cell))
+            placement.ClearSelection();
         else if (manager.GetClearCost(cell) != null)
             ShowObstacle(cell);
         else
@@ -179,7 +194,7 @@ public class BuildMenuUI : MonoBehaviour
         AddAction("Presunúť", moveIcon, secondaryColor, true, () =>
         {
             CloseAll();
-            BeginPlacing(building.Definition, null);
+            BeginPlacing(building.Definition, null, "Presunúť");
             placement.BeginMove(building);
         });
         if (!building.Definition.canRemove) return;
@@ -409,13 +424,15 @@ public class BuildMenuUI : MonoBehaviour
     {
         Vector3? world = placeAt;
         CloseAll();
-        BeginPlacing(definition, FormatCost(definition.cost));
+        BeginPlacing(definition, FormatCost(definition.cost), "Postaviť");
         placement.BeginPlace(definition, world);
     }
 
-    private void BeginPlacing(BuildingDefinition definition, string price)
+    private void BeginPlacing(BuildingDefinition definition, string price, string confirmText)
     {
         placementHint.text = price != null ? $"Ťahaj budovu · {price}" : "Ťahaj budovu";
+        placementConfirm.Show(confirmText, confirmIcon, buildColor, true, OnConfirm);
+        placementCancel.Show("Zrušiť", cancelIcon, secondaryColor, true, EndPlacement);
         placementBar.SetActive(true);
     }
 
@@ -442,7 +459,7 @@ public class BuildMenuUI : MonoBehaviour
         return actions[usedActions++];
     }
 
-    private void CloseAll()
+    public void CloseAll()
     {
         placeAt = null;
         selectedBuilding = null;

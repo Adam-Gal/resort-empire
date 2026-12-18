@@ -23,7 +23,8 @@ public class PlacedBuildingSaveData
 [Serializable]
 public class BuildingSaveData
 {
-    public int version = 1;
+    //2 added the paths the player builds
+    public int version = 2;
     public List<PlacedBuildingSaveData> buildings = new List<PlacedBuildingSaveData>();
     public List<Vector2Int> clearedCells = new List<Vector2Int>();
     public List<string> restoredRuins = new List<string>();
@@ -33,4 +34,9 @@ public class BuildingSaveData
 
     //Landmarks are placed one by one, so ones added in an update also reach older saves
     public List<string> placedLandmarks = new List<string>();
+
+    //Path pieces the player laid, one per cell. Saves from before paths were built by hand have none
+    //and pathsLaid false: PathNetwork then lays them once the way it used to and stores the result
+    public List<Vector2Int> paths = new List<Vector2Int>();
+    public bool pathsLaid;
 }

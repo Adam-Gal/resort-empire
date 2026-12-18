@@ -31,7 +31,7 @@ MonoBehaviour:
   spriteScale: 1
   visualHeight: 3.11237
   doorSide: 3
-  doorOffset: 1
+  doorOffset: 2
   levels:
   - prefab: {fileID: 7707044882422822165, guid: b6725d9cbc510212884d955d7048a31f, type: 3}
     capacity: 8
