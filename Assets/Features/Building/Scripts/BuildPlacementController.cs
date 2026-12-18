@@ -40,6 +40,9 @@ public class BuildPlacementController : MonoBehaviour
     private Vector2Int grabOffset;
 
     public bool IsPlacing => definition != null;
+
+    // Another tool owns the pointer, like drawing paths: taps select nothing.
+    public bool Suspended { get; set; }
     public BuildingDefinition Definition => definition;
 
     // Footprint around a cell, the same one the ghost uses.
@@ -124,7 +127,7 @@ public class BuildPlacementController : MonoBehaviour
             {
                 var cell = (Vector2Int)position;
                 UnityEngine.Object occupant = grid.GetOccupant(cell);
-                if ((occupant == null || occupant == moving) && !grid.IsLocked(cell) && !grid.IsBlocked(cell) &&definition.CanStandOn(grid.GetCategory(cell)))
+                if ((occupant == null || occupant == moving) && !grid.IsLocked(cell) && !grid.IsBlocked(cell) && !grid.IsPath(cell) && definition.CanStandOn(grid.GetCategory(cell)))
                     overlay.SetTile(position, overlayTile);
             }
         }
@@ -132,6 +135,7 @@ public class BuildPlacementController : MonoBehaviour
 
     private void Update()
     {
+        if (Suspended) return;
         if (IsPlacing)
             UpdateGhostDrag();
         else

@@ -18,6 +18,9 @@ public class BuildGrid : MonoBehaviour
     private readonly Dictionary<TileBase, TileCategory> categoryByTile = new Dictionary<TileBase, TileCategory>();
     private readonly Dictionary<Vector2Int, Object> occupants = new Dictionary<Vector2Int, Object>();
 
+    //Cells under a path piece, PathNetwork keeps them. Nothing is built over a path
+    private readonly HashSet<Vector2Int> paths = new HashSet<Vector2Int>();
+
     //Every cell an obstacle covers, pointing at the cell its tile sits on
     private readonly Dictionary<Vector2Int, Vector2Int> obstacleOrigins = new Dictionary<Vector2Int, Vector2Int>();
 
@@ -136,6 +139,14 @@ public class BuildGrid : MonoBehaviour
         }
     }
 
+    public bool IsPath(Vector2Int cell) => paths.Contains(cell);
+
+    public void SetPath(Vector2Int cell, bool isPath)
+    {
+        if (isPath) paths.Add(cell);
+        else paths.Remove(cell);
+    }
+
     // Locked islands are not built on until reputation or a bridge opens them.
     public bool IsLocked(Vector2Int cell) => IslandProgress.Instance != null && IslandProgress.Instance.IsLocked(CellToWorld(cell));
 
@@ -156,7 +167,7 @@ public class BuildGrid : MonoBehaviour
     {
         foreach (Vector2Int cell in Footprint(origin, definition.size))
         {
-            if ((!ignoreLocks && IsLocked(cell)) || IsBlocked(cell)) return false;
+            if ((!ignoreLocks && IsLocked(cell)) || IsBlocked(cell) || IsPath(cell)) return false;
             Object occupant = GetOccupant(cell);
             if (occupant != null && occupant != ignore) return false;
             if (!definition.CanStandOn(GetCategory(cell))) return false;
