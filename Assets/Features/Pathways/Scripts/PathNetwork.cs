@@ -63,6 +63,9 @@ public class PathNetwork : MonoBehaviour
     private readonly Dictionary<Harbor, Vector2Int> harborRoots = new Dictionary<Harbor, Vector2Int>();
     private readonly Dictionary<Vector2Int, int> rootOpen = new Dictionary<Vector2Int, int>();
 
+    //Each harbor's pier down its middle, from the sea end where guests step on and off the boat to the land end
+    private readonly Dictionary<Harbor, (Vector3 sea, Vector3 land)> piers = new Dictionary<Harbor, (Vector3, Vector3)>();
+
     //Pieces joined to a harbor, and the piece each reached building is entered from
     private readonly HashSet<Vector2Int> reached = new HashSet<Vector2Int>();
     private readonly Dictionary<PlacedBuilding, Vector2Int> buildingEntries = new Dictionary<PlacedBuilding, Vector2Int>();
@@ -441,15 +444,19 @@ public class PathNetwork : MonoBehaviour
         {
             RemoveRoot(harborRoots[harbor]);
             harborRoots.Remove(harbor);
+            piers.Remove(harbor);
             changed = true;
         }
 
         foreach (Harbor harbor in HarborManager.Instance.Harbors)
         {
             if (harbor == null || harborRoots.ContainsKey(harbor)) continue;
-            if (!TryPierEnd(harbor, out Vector2Int cell, out int towardsPier) && !TryNearestCell(harbor, out cell, out towardsPier))
+            bool alongPier = TryPierEnd(harbor, out Vector2Int cell, out int towardsPier);
+            if (!alongPier && !TryNearestCell(harbor, out cell, out towardsPier))
                 continue;
             harborRoots[harbor] = cell;
+            if (alongPier) piers[harbor] = PierLine(harbor, cell);
+            else piers.Remove(harbor);
             rootOpen[cell] = 1 << towardsPier;
             grid.SetPath(cell, true);
             changed = true;
@@ -495,6 +502,20 @@ public class PathNetwork : MonoBehaviour
             }
         }
         return bestStep != int.MaxValue;
+    }
+
+    // Both ends of the pier on its middle line, the last plank before the water and the first one off the land.
+    // The first piece can sit off that line, so guests walk the planks rather than along the rail.
+    private (Vector3 sea, Vector3 land) PierLine(Harbor harbor, Vector2Int root)
+    {
+        Vector2 middle = FractionalCell(harbor.Center);
+        int axis = harbor.Mirrored ? 1 : 0;
+        float inset = Mathf.Max(0f, HarborManager.Instance.Definition.size.x * .5f - .5f);
+        float sign = root[axis] > middle[axis] ? 1f : -1f;
+        Vector2 sea = middle, land = middle;
+        sea[axis] = middle[axis] - sign * inset;
+        land[axis] = middle[axis] + sign * inset;
+        return (CellPointToWorld(sea), CellPointToWorld(land));
     }
 
     // Fallback for odd harbor art: the open cell nearest its middle.
@@ -550,6 +571,15 @@ public class PathNetwork : MonoBehaviour
         return new Vector2((p.x * ey.y - p.y * ey.x) / det, (ex.x * p.y - ex.y * p.x) / det);
     }
 
+    // World point of fractional cell coordinates, the inverse of FractionalCell.
+    private Vector3 CellPointToWorld(Vector2 cell)
+    {
+        Vector2 origin = grid.CellToWorld(Vector2Int.zero);
+        Vector2 ex = (Vector2)grid.CellToWorld(Vector2Int.right) - origin;
+        Vector2 ey = (Vector2)grid.CellToWorld(Vector2Int.up) - origin;
+        return origin + ex * cell.x + ey * cell.y;
+    }
+
     // Which pieces a harbor reaches, which buildings they lead to, and what is drawn.
     private void Refresh()
     {
@@ -595,28 +625,53 @@ public class PathNetwork : MonoBehaviour
     // The way a guest walks between two places along the paths, each a building (from the piece at its door)
     // or a harbor (from its first piece). Fills points from start to end. False when no path joins them,
     // the points are then just the two places, for a straight walk.
+    // A walk from or to a harbor also crosses its pier, from or to the boat at its sea end.
     public bool TryGetRoute(Object from, Object to, List<Vector3> points)
     {
         points.Clear();
         bool startOnPath = TryPlaceOf(from, out Vector3 start, out Vector2Int startCell);
         bool endOnPath = TryPlaceOf(to, out Vector3 end, out Vector2Int endCell);
+        if (TryPierOf(from, out var pierFrom))
+        {
+            points.Add(pierFrom.sea);
+            points.Add(pierFrom.land);
+        }
         points.Add(start);
 
-        if (!ready || !startOnPath || !endOnPath || !PathPlanner.FindWalk(startCell, endCell, reached.Contains, walkBuffer))
+        bool onPaths = ready && startOnPath && endOnPath && PathPlanner.FindWalk(startCell, endCell, reached.Contains, walkBuffer);
+        if (onPaths)
         {
-            points.Add(end);
-            return false;
-        }
-
-        // Only the corners, straight runs need no points between them.
-        for (int i = 1; i < walkBuffer.Count - 1; i++)
-        {
-            if (walkBuffer[i] - walkBuffer[i - 1] == walkBuffer[i + 1] - walkBuffer[i]) continue;
-            points.Add(grid.CellToWorld(walkBuffer[i]));
+            // Only the corners, straight runs need no points between them.
+            for (int i = 1; i < walkBuffer.Count - 1; i++)
+            {
+                if (walkBuffer[i] - walkBuffer[i - 1] == walkBuffer[i + 1] - walkBuffer[i]) continue;
+                points.Add(grid.CellToWorld(walkBuffer[i]));
+            }
         }
         points.Add(end);
+        if (from != to && TryPierOf(to, out var pierTo))
+        {
+            points.Add(pierTo.land);
+            points.Add(pierTo.sea);
+        }
         DropRepeats(points);
-        return true;
+        return onPaths;
+    }
+
+    // The pier guests walk at this harbor, from where they get on and off the boat to where it meets the land.
+    // False when its pier is not walked.
+    public bool TryGetPier(Harbor harbor, out Vector3 seaEnd, out Vector3 landEnd)
+    {
+        bool walked = TryPierOf(harbor, out var pier);
+        seaEnd = pier.sea;
+        landEnd = pier.land;
+        return walked;
+    }
+
+    private bool TryPierOf(Object place, out (Vector3 sea, Vector3 land) pier)
+    {
+        pier = default;
+        return place is Harbor harbor && harbor != null && piers.TryGetValue(harbor, out pier);
     }
 
     // Where a place stands for walking and the piece it is reached from. False when no path reaches it.
@@ -626,7 +681,7 @@ public class PathNetwork : MonoBehaviour
         position = Vector3.zero;
         if (place is Harbor harbor && harbor != null)
         {
-            // Guests step on land where the pier meets the path, they do not walk the pier itself.
+            // The pier's land end, where it meets the paths. The pier itself is walked on top, see TryGetRoute.
             if (harborRoots.TryGetValue(harbor, out cell))
             {
                 position = grid.CellToWorld(cell);
