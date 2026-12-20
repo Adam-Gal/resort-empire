@@ -905516,6 +905516,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BoatManager
   boatPrefab: {fileID: 1664751700593917252, guid: 60d59f0b03317e647b7b367775d00cca, type: 3}
+  boatsByHarborLevel:
+  - {fileID: 1664751700593917252, guid: 60d59f0b03317e647b7b367775d00cca, type: 3}
+  - {fileID: 94613742212620001, guid: 8d63cba7eb0922048b75c1857a21c435, type: 3}
+  - {fileID: 6339656517744170030, guid: 57f7f302e12f8b04c80cbf635ea0ff1e, type: 3}
+  - {fileID: 2404805822279417111, guid: 52774b89e5a05e044a3ba996b45c7e3b, type: 3}
+  - {fileID: 2952595841968322528, guid: 807ba3015953d3440a225db326f58454, type: 3}
   motion:
     speed: 2
     easeDistance: 1.5

@@ -7,7 +7,8 @@ using UnityEngine.Rendering;
 // Purely a view: it reads what the simulation says each party does and puts a figure there.
 // Walks take as long in the simulation as on screen, so a walking figure is wherever its party is on its route.
 // A party in its room or being served is inside, so its figure fades out at the door.
-// Guests step on land in front of the pier and fade out there when they leave.
+// Guests step off the boat at the end of the pier and walk it to the land, and back to the boat when they leave.
+// A party with no room yet walks down the pier into the line first, and back to the boat if it gives up.
 // Lines form on the path in front of a building's door and, for guests still without a room, on the path from the pier.
 // VIPs get their own figures and stand a little bigger, so the player spots them.
 public class GuestVisuals : MonoBehaviour
@@ -72,6 +73,13 @@ public class GuestVisuals : MonoBehaviour
         public bool stepping;
         public bool seen;
         public bool shown;
+
+        //Distance walked from the boat towards its place in line, below zero once it got there
+        public float landing = -1f;
+
+        //Standing in the line at the harbor, and the distance still to walk back to the boat once it gave up
+        public bool inHarborLine;
+        public float boarding = -1f;
         public Vector3 facing = new Vector3(1f, -.5f, 0f);
     }
 
@@ -115,12 +123,22 @@ public class GuestVisuals : MonoBehaviour
             }
         }
 
-        // Parties gone from the island fade out where they were, in front of the pier when they left.
+        // Parties gone from the island fade out where they were, at the boat when they left.
+        // Those who gave up waiting for a room walk back down the pier first.
         gone.Clear();
         foreach (KeyValuePair<(string, int), Figure> pair in figures)
         {
             Figure figure = pair.Value;
             if (figure.seen) continue;
+            if (figure.inHarborLine && guests != null && TryBoard(figure, guests.GetRoutes(pair.Key.Item1), out Vector3 spot, out Vector3 way))
+            {
+                figure.shown = true;
+                MoveTo(figure, spot, way, true);
+                Fade(figure);
+                Sort(figure);
+                ShowFrame(figure);
+                continue;
+            }
             figure.shown = false;
             figure.stepping = false;
             Fade(figure);
@@ -152,7 +170,11 @@ public class GuestVisuals : MonoBehaviour
                 if (inside) continue;
                 figure = Take(LookOf(party), party.vip ? height * vipScale : height);
                 figures[key] = figure;
+                figure.landing = party.state == GuestState.WaitingForRoom ? 0f : -1f;
+                figure.boarding = -1f;
             }
+            if (party.state != GuestState.WaitingForRoom) figure.landing = -1f;
+            figure.inHarborLine = party.state == GuestState.WaitingForRoom;
             figure.seen = true;
             figure.stepping = false;
 
@@ -164,7 +186,10 @@ public class GuestVisuals : MonoBehaviour
             else if (TryGetPlace(party, routes, out Vector3 place, out Vector3 facing))
             {
                 figure.shown = true;
-                MoveTo(figure, place, facing, false);
+                if (figure.landing >= 0f && TryLand(figure, routes, place, out Vector3 onPier, out Vector3 way))
+                    MoveTo(figure, onPier, way, true);
+                else
+                    MoveTo(figure, place, facing, false);
             }
             else
             {
@@ -401,6 +426,42 @@ public class GuestVisuals : MonoBehaviour
     }
 
     // Distance along the route to its point nearest the given one.
+    // A party just off the boat walks from it, down the pier, to its place in line. False once it is there.
+    private bool TryLand(Figure figure, GuestRoutes routes, Vector3 place, out Vector3 spot, out Vector3 heading)
+    {
+        spot = heading = Vector3.zero;
+        GuestRoute walkIn = routes.HarborWalkIn();
+        if (walkIn != null) figure.landing += walkSpeed * Time.deltaTime;
+        if (walkIn == null || figure.landing >= NearestAlong(walkIn, place))
+        {
+            figure.landing = -1f;
+            return false;
+        }
+        spot = walkIn.PointAt(figure.landing, out heading);
+        return true;
+    }
+
+    // A party that gave up in the line at the harbor walks back down the pier to the boat. False once it is there.
+    private bool TryBoard(Figure figure, GuestRoutes routes, out Vector3 spot, out Vector3 heading)
+    {
+        spot = heading = Vector3.zero;
+        GuestRoute walkIn = routes != null ? routes.HarborWalkIn() : null;
+        if (walkIn != null && figure.alpha > 0f)
+        {
+            if (figure.boarding < 0f) figure.boarding = NearestAlong(walkIn, figure.root.position);
+            figure.boarding -= walkSpeed * Time.deltaTime;
+        }
+        if (walkIn == null || figure.alpha <= 0f || figure.boarding <= 0f)
+        {
+            figure.inHarborLine = false;
+            figure.boarding = -1f;
+            return false;
+        }
+        spot = walkIn.PointAt(figure.boarding, out heading);
+        heading = -heading;
+        return true;
+    }
+
     private static float NearestAlong(GuestRoute route, Vector3 point)
     {
         float best = 0f, bestDistance = float.MaxValue;

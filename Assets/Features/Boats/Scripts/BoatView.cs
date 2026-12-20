@@ -4,6 +4,8 @@ using UnityEngine;
 // Give a sprite for each of the 8 ways the boat can point on screen, the closest one to its heading is shown,
 // so a turning boat steps through them. A missing sprite is skipped and the next closest one is used.
 // Between two sprites the hull tilts a little towards the real heading, so a sprite swap is a smaller jump.
+// On the water the hull bobs and rolls a little, a foam ring lies around it along the heading
+// and a wake streams from the stern while it is under way.
 public class BoatView : MonoBehaviour
 {
     //Renderer of the hull. Empty: the first SpriteRenderer of the prefab
@@ -40,8 +42,27 @@ public class BoatView : MonoBehaviour
     [SerializeField, Min(0f)] private float bobHeight = .015f;
     [SerializeField, Min(.1f)] private float bobSeconds = 2.5f;
 
+    //Roll of the hull from side to side, in degrees either way, and the seconds of one roll
+    [SerializeField, Range(0f, 5f)] private float rollDegrees = 1f;
+    [SerializeField, Min(.1f)] private float rollSeconds = 3.3f;
+
+    //Foam ring around the hull at the waterline, turned along the heading. It does not bob with the hull
+    [SerializeField] private SpriteRenderer waterline;
+
+    //How much bigger the foam ring gets while the boat is under way
+    [SerializeField, Range(0f, 1f)] private float waterlineGrowUnderWay = .12f;
+
     //Foam behind the boat, it only flows while the boat moves
     [SerializeField] private ParticleSystem wake;
+
+    //World units from the middle of the hull back to the stern, where the wake starts
+    [SerializeField, Min(0f)] private float sternDistance = .5f;
+
+    [Header("Docking")]
+    //World units the boat stops further out to sea than the harbor's BoatAnchor, so a big ship lies beside the pier
+    [SerializeField, Min(0f)] private float dockClearance;
+
+    public float DockClearance => dockClearance;
 
     private SpriteRenderer[] renderers;
     private Color[] colors;
@@ -49,6 +70,9 @@ public class BoatView : MonoBehaviour
     private Vector3 bobRest;
     private float bobOffset;
     private float shownAlpha = -1f;
+    private Vector3 waterlineScale;
+    private float underWay;
+    private Color wakeColor;
 
     // Heading drawn now, in degrees, and the angle of the sprite shown for it.
     private float heading;
@@ -70,6 +94,9 @@ public class BoatView : MonoBehaviour
             bobRest = bobbing.localPosition;
         }
         bobOffset = Random.value * bobSeconds;
+
+        if (waterline != null) waterlineScale = waterline.transform.localScale;
+        if (wake != null) wakeColor = wake.main.startColor.color;
     }
 
     public void Show(Vector3 position, Vector3 facing, bool moving, float alpha)
@@ -77,13 +104,27 @@ public class BoatView : MonoBehaviour
         transform.position = position;
         Point(facing);
 
-        if (bobbing != null && bobHeight > 0f)
-            bobbing.localPosition = bobRest + Vector3.up * (bobHeight * Mathf.Sin((Time.time + bobOffset) / bobSeconds * 2f * Mathf.PI));
+        // Speeds up and settles smoothly, so the ring and the wake do not pop.
+        underWay = Mathf.MoveTowards(underWay, moving ? 1f : 0f, Time.deltaTime * 1.5f);
+        float headingRad = heading * Mathf.Deg2Rad;
+        var ahead = new Vector3(Mathf.Cos(headingRad), Mathf.Sin(headingRad), 0f);
+
+        if (waterline != null)
+        {
+            Transform ring = waterline.transform;
+            ring.localRotation = Quaternion.Euler(0f, 0f, heading);
+            ring.localScale = waterlineScale * (1f + waterlineGrowUnderWay * underWay);
+        }
 
         if (wake != null)
         {
+            wake.transform.localPosition = -ahead * sternDistance;
             ParticleSystem.EmissionModule emission = wake.emission;
             if (emission.enabled != moving) emission.enabled = moving;
+            ParticleSystem.MainModule main = wake.main;
+            Color color = wakeColor;
+            color.a *= alpha;
+            main.startColor = color;
         }
 
         if (!Mathf.Approximately(alpha, shownAlpha))
@@ -100,16 +141,20 @@ public class BoatView : MonoBehaviour
     }
 
     // Turns the drawn heading towards where the boat points, shows the sprite closest to it
-    // and tilts the hull by part of what that sprite is off by.
+    // and tilts the hull by part of what that sprite is off by, plus its roll on the water.
     private void Point(Vector3 facing)
     {
-        if (body == null || (facing.x * facing.x + facing.y * facing.y) < 1e-8f) return;
-        float target = Mathf.Atan2(facing.y, facing.x) * Mathf.Rad2Deg;
+        if (body == null) return;
+        if ((facing.x * facing.x + facing.y * facing.y) >= 1e-8f)
+        {
+            float target = Mathf.Atan2(facing.y, facing.x) * Mathf.Rad2Deg;
 
-        // The first time it is drawn, it just points there.
-        if (!hasHeading || turnDegreesPerSecond <= 0f) heading = target;
-        else heading = Mathf.MoveTowardsAngle(heading, target, turnDegreesPerSecond * Time.deltaTime);
-        hasHeading = true;
+            // The first time it is drawn, it just points there.
+            if (!hasHeading || turnDegreesPerSecond <= 0f) heading = target;
+            else heading = Mathf.MoveTowardsAngle(heading, target, turnDegreesPerSecond * Time.deltaTime);
+            hasHeading = true;
+        }
+        if (!hasHeading) return;
 
         Sprite best = null;
         float bestAngle = 0f, bestGap = float.MaxValue;
@@ -134,7 +179,12 @@ public class BoatView : MonoBehaviour
         if (body.sprite != shownSprite) body.sprite = shownSprite;
 
         float tilt = Mathf.Clamp(Mathf.DeltaAngle(shownSpriteAngle, heading) * tiltShare, -maxTilt, maxTilt);
-        body.transform.localRotation = Quaternion.Euler(0f, 0f, tilt);
+        float time = Time.time + bobOffset;
+        float roll = rollDegrees * Mathf.Sin(time / rollSeconds * 2f * Mathf.PI);
+        body.transform.localRotation = Quaternion.Euler(0f, 0f, tilt + roll);
+
+        if (bobbing != null && bobHeight > 0f)
+            bobbing.localPosition = bobRest + Vector3.up * (bobHeight * Mathf.Sin(time / bobSeconds * 2f * Mathf.PI));
     }
 
     private void Consider(Sprite sprite, float angle, ref Sprite best, ref float bestAngle, ref float bestGap)
