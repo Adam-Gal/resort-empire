@@ -5,7 +5,8 @@ using UnityEngine.UI;
 
 // Service cards of the island in view during its wave.
 // Basic services are always listed, the others once the island has such a building.
-// With many services the cards get narrower so the row still fits the screen.
+// With many services the cards get narrower so the row still fits the screen,
+// and on a narrow screen the whole row is scaled down.
 public class ServiceCardsUI : MonoBehaviour
 {
     [Serializable]
@@ -32,8 +33,8 @@ public class ServiceCardsUI : MonoBehaviour
     //Room kept free right of the row, for the build button
     [SerializeField, Min(0f)] private float rightReserve = 180f;
 
-    //Cards never get narrower than this, the row may then run off screen
-    [SerializeField, Min(100f)] private float minCardWidth = 250f;
+    //Cards never get narrower than this, so the names fit; the row is scaled down instead
+    [SerializeField, Min(100f)] private float minCardWidth = 274f;
 
     private readonly List<ServiceCardView> cards = new List<ServiceCardView>();
     private string islandId;
@@ -125,6 +126,9 @@ public class ServiceCardsUI : MonoBehaviour
         float spacing = layout != null ? layout.spacing : 0f;
         float available = ((RectTransform)transform).rect.width - row.anchoredPosition.x - rightReserve - spacing * (count - 1);
         float width = Mathf.Clamp(available / count, minCardWidth, fullCardWidth);
+        float scale = Mathf.Clamp(available / (width * count), .1f, 1f);
+        // The gaps shrink with the row, so it ends a little earlier than it has to.
+        if (!Mathf.Approximately(row.localScale.x, scale)) row.localScale = new Vector3(scale, scale, 1f);
 
         foreach (ServiceCardView card in cards)
         {
