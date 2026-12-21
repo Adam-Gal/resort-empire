@@ -65,6 +65,10 @@ public class WaveResultsPopup : MonoBehaviour
     [SerializeField] private Button claimButton;
     [SerializeField] private TMP_Text claimLabel;
 
+    //Seconds the next results are on screen before their reward can be claimed, so a double tap
+    //on the last ones does not claim them unseen
+    [SerializeField, Min(0f)] private float nextClaimDelay = .5f;
+
     [System.Serializable]
     public class NeedCell
     {
@@ -77,6 +81,7 @@ public class WaveResultsPopup : MonoBehaviour
     private readonly List<GameObject> cells = new List<GameObject>();
     private WaveReward shown;
     private bool showing;
+    private float claimableAt;
 
     // The panel as laid out in the prefab, without the tips.
     private Vector2 panelSize;
@@ -218,10 +223,13 @@ public class WaveResultsPopup : MonoBehaviour
 
     private void OnClaimClicked()
     {
+        if (Time.unscaledTime < claimableAt) return;
+
         // Guard against double taps, the manager also pays a reward only once.
         if (claimButton != null) claimButton.interactable = false;
         if (RewardManager.Instance != null) RewardManager.Instance.Claim(shown);
         shown = null;
+        claimableAt = Time.unscaledTime + nextClaimDelay;
         ShowNext();
     }
 }
