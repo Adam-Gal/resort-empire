@@ -43,6 +43,9 @@ public class BuildingUpgradePopup : MonoBehaviour
     private Func<bool> tryUpgrade;
     private Action onUpgraded;
 
+    // Price of the upgrade offered, null while one is being built.
+    private ResourceCost[] offeredCost;
+
     // The building whose running upgrade is on screen, the timer follows it.
     private PlacedBuilding upgrading;
     private bool showingUpgrade;
@@ -74,7 +77,8 @@ public class BuildingUpgradePopup : MonoBehaviour
 
         BuildingLevel next = ShowLevels(definition, level);
         upgradePrice.text = $"Vylepšiť · {BuildMenuUI.FormatCost(next.upgradeCost)}";
-        upgradeButton.interactable = ResourceManager.Instance.CanAfford(next.upgradeCost);
+        offeredCost = next.upgradeCost;
+        upgradeButton.interactable = ResourceManager.Instance.CanAfford(offeredCost);
 
         dialog.SetActive(true);
     }
@@ -84,6 +88,7 @@ public class BuildingUpgradePopup : MonoBehaviour
     {
         tryUpgrade = null;
         onUpgraded = null;
+        offeredCost = null;
 
         ShowLevels(target.Definition, target.Level);
         upgradeButton.interactable = false;
@@ -104,7 +109,11 @@ public class BuildingUpgradePopup : MonoBehaviour
 
     private void Update()
     {
-        if (!showingUpgrade || !dialog.activeSelf) return;
+        if (!dialog.activeSelf) return;
+
+        // Coins can come or go while the dialog is open.
+        if (offeredCost != null) upgradeButton.interactable = ResourceManager.Instance.CanAfford(offeredCost);
+        if (!showingUpgrade) return;
 
         // Finished, or the building was demolished while the popup was open.
         if (upgrading == null || !upgrading.IsUpgrading)

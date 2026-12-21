@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using TMPro;
 using UnityEngine;
@@ -99,6 +100,7 @@ public class BuildMenuUI : MonoBehaviour
         placement.CanConfirmChanged += value => placementConfirm.SetInteractable(value);
         placement.Tapped += ShowSelection;
         BuildingUpgrade.Instance.UpgradeFinished += OnUpgradeFinished;
+        ResourceManager.Instance.ResourceChanged += OnResourceChanged;
 
         foreach (Button cancel in demolishCancel)
             cancel.onClick.AddListener(() => demolishDialog.SetActive(false));
@@ -113,6 +115,7 @@ public class BuildMenuUI : MonoBehaviour
     private void OnDestroy()
     {
         if (BuildingUpgrade.Instance != null) BuildingUpgrade.Instance.UpgradeFinished -= OnUpgradeFinished;
+        if (ResourceManager.Instance != null) ResourceManager.Instance.ResourceChanged -= OnResourceChanged;
     }
 
     // The bars and the shop sit at the bottom of the screen, where the wave service cards are.
@@ -398,6 +401,12 @@ public class BuildMenuUI : MonoBehaviour
         ShowShopTab(shopFilter);
     }
 
+    // The open shop says again what the player can afford.
+    private void OnResourceChanged(ResourceType type, long amount, long delta)
+    {
+        if (type == ResourceType.Money && shopPanel.activeSelf) ShowShopTab(shopFilter);
+    }
+
     private void ShowShopTab(BuildingCategory? filter)
     {
         shopFilter = filter;
@@ -491,14 +500,20 @@ public class BuildMenuUI : MonoBehaviour
         placementBar.SetActive(false);
     }
 
+    //Thousands apart by a space, like on the wave results
+    private static readonly NumberFormatInfo Spaces = new NumberFormatInfo { NumberGroupSeparator = "\u00A0" };
+
     // abbreviate keeps short labels short, full numbers read better in sentences.
+    // A price is only shortened when that hides nothing: 1500 is 1.5K, but 1550 stays 1 550.
     public static string FormatCost(ResourceCost[] costs, bool abbreviate = true)
     {
         var text = new StringBuilder();
         foreach (ResourceCost cost in costs)
         {
             if (text.Length > 0) text.Append(", ");
-            text.Append(abbreviate ? ResourceCounterUI.Abbreviate(cost.amount) : cost.amount.ToString("N0"));
+            text.Append(abbreviate && ResourceCounterUI.IsExact(cost.amount)
+                ? ResourceCounterUI.Abbreviate(cost.amount)
+                : cost.amount.ToString("#,0", Spaces));
         }
         return text.ToString();
     }

@@ -58,6 +58,14 @@ public class ResourceCounterUI : MonoBehaviour
         return Truncate(value, 1000000000) + "B";
     }
 
+    // Whether the abbreviated number is the whole value, with nothing cut off.
+    public static bool IsExact(long value)
+    {
+        if (value < 1000) return true;
+        long unit = value < 1000000 ? 1000 : value < 1000000000 ? 1000000 : 1000000000;
+        return value % (unit / 10) == 0;
+    }
+
     private static string Truncate(long value, long unit)
     {
         long tenths = value / (unit / 10);
