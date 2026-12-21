@@ -80,6 +80,7 @@ public class BuildMenuUI : MonoBehaviour
 
     // The building the selection bar is showing, refreshed when its upgrade finishes.
     private PlacedBuilding selectedBuilding;
+    private bool wasWave;
 
     private void Start()
     {
@@ -121,8 +122,11 @@ public class BuildMenuUI : MonoBehaviour
         bool wave = waveHud.IsWaveActive;
         bool paths = pathTool != null && pathTool.IsOpen;
         openButton.gameObject.SetActive(!wave && !paths && !placementBar.activeSelf);
-        if (wave && shopPanel.activeSelf) CloseAll();
+        // The selected building's buttons were made before the wave, moving and upgrading are not offered during it.
+        if (wave && (shopPanel.activeSelf || !wasWave && selectionBar.activeSelf)) CloseAll();
+        wasWave = wave;
 
+        waveHud.SetPlacing(placementBar.activeSelf);
         waveHud.SetCovered(selectionBar.activeSelf || placementBar.activeSelf || shopPanel.activeSelf || paths);
     }
 
@@ -191,12 +195,14 @@ public class BuildMenuUI : MonoBehaviour
                 workersPopup.Show(building);
             });
 
-        AddAction("Presunúť", moveIcon, secondaryColor, true, () =>
-        {
-            CloseAll();
-            BeginPlacing(building.Definition, null, "Presunúť");
-            placement.BeginMove(building);
-        });
+        // Not during a wave: guests are on their way to it, and its speed up and path belong to the old spot.
+        if (!HasWave(building))
+            AddAction("Presunúť", moveIcon, secondaryColor, true, () =>
+            {
+                CloseAll();
+                BeginPlacing(building.Definition, null, "Presunúť");
+                placement.BeginMove(building);
+            });
         if (!building.Definition.canRemove) return;
 
         if (building.Definition.IsDecoration)
@@ -212,6 +218,11 @@ public class BuildMenuUI : MonoBehaviour
 
         AddAction("Zbúrať", demolishIcon, destructiveColor, true, () => OpenDemolishDialog(building));
     }
+
+    // Asks the building's own island, the view can be on another one.
+    private static bool HasWave(PlacedBuilding building) =>
+        WaveManager.Instance != null && WaveManager.Instance.IsWaveAt(
+            BuildingManager.Instance.Grid.FootprintCenter(building.Origin, building.Definition.size));
 
     private void OnUpgradeBought(PlacedBuilding building)
     {
