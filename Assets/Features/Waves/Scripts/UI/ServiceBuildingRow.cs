@@ -37,7 +37,7 @@ public class ServiceBuildingRow : MonoBehaviour
         bool offerSpeedUp, float speedUpSecondsLeft, string speedUpProblem, int speedUpPrice, Action onShowOnMap, Action onSpeedUp)
     {
         picture.sprite = sprite;
-        nameText.text = $"{buildingName} · Level {level}";
+        nameText.text = $"{buildingName} · Úroveň {level}";
 
         background.color = look.background;
         strip.color = look.strip;

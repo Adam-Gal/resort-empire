@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Serialization;
@@ -65,6 +64,10 @@ public class WaveResultsPopup : MonoBehaviour
     [SerializeField] private Button claimButton;
     [SerializeField] private TMP_Text claimLabel;
 
+    //Seconds the next results are on screen before their reward can be claimed, so a double tap
+    //on the last ones does not claim them unseen
+    [SerializeField, Min(0f)] private float nextClaimDelay = .5f;
+
     [System.Serializable]
     public class NeedCell
     {
@@ -77,6 +80,7 @@ public class WaveResultsPopup : MonoBehaviour
     private readonly List<GameObject> cells = new List<GameObject>();
     private WaveReward shown;
     private bool showing;
+    private float claimableAt;
 
     // The panel as laid out in the prefab, without the tips.
     private Vector2 panelSize;
@@ -178,7 +182,7 @@ public class WaveResultsPopup : MonoBehaviour
     }
 
     // A gain on a resource card, thousands apart like the counters: "+1 250".
-    private static string Gain(long amount) => $"+{amount.ToString("#,0", Spaces)}";
+    private static string Gain(long amount) => $"+{ResourceCounterUI.Full(amount)}";
 
     // One cell per need its guests asked for, basic ones first.
     private void FillNeeds(IReadOnlyList<NeedSatisfaction> needs)
@@ -213,15 +217,15 @@ public class WaveResultsPopup : MonoBehaviour
 
     private static string Percent(float share) => $"{Mathf.RoundToInt(share * 100f)}{NoBreak}%";
 
-    //Thousands apart by a space, like the coin counter
-    private static readonly NumberFormatInfo Spaces = new NumberFormatInfo { NumberGroupSeparator = "\u00A0" };
-
     private void OnClaimClicked()
     {
+        if (Time.unscaledTime < claimableAt) return;
+
         // Guard against double taps, the manager also pays a reward only once.
         if (claimButton != null) claimButton.interactable = false;
         if (RewardManager.Instance != null) RewardManager.Instance.Claim(shown);
         shown = null;
+        claimableAt = Time.unscaledTime + nextClaimDelay;
         ShowNext();
     }
 }

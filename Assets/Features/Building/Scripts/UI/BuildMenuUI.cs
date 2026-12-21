@@ -80,6 +80,7 @@ public class BuildMenuUI : MonoBehaviour
 
     // The building the selection bar is showing, refreshed when its upgrade finishes.
     private PlacedBuilding selectedBuilding;
+    private bool wasWave;
 
     private void Start()
     {
@@ -98,6 +99,7 @@ public class BuildMenuUI : MonoBehaviour
         placement.CanConfirmChanged += value => placementConfirm.SetInteractable(value);
         placement.Tapped += ShowSelection;
         BuildingUpgrade.Instance.UpgradeFinished += OnUpgradeFinished;
+        ResourceManager.Instance.ResourceChanged += OnResourceChanged;
 
         foreach (Button cancel in demolishCancel)
             cancel.onClick.AddListener(() => demolishDialog.SetActive(false));
@@ -112,6 +114,7 @@ public class BuildMenuUI : MonoBehaviour
     private void OnDestroy()
     {
         if (BuildingUpgrade.Instance != null) BuildingUpgrade.Instance.UpgradeFinished -= OnUpgradeFinished;
+        if (ResourceManager.Instance != null) ResourceManager.Instance.ResourceChanged -= OnResourceChanged;
     }
 
     // The bars and the shop sit at the bottom of the screen, where the wave service cards are.
@@ -121,8 +124,11 @@ public class BuildMenuUI : MonoBehaviour
         bool wave = waveHud.IsWaveActive;
         bool paths = pathTool != null && pathTool.IsOpen;
         openButton.gameObject.SetActive(!wave && !paths && !placementBar.activeSelf);
-        if (wave && shopPanel.activeSelf) CloseAll();
+        // The selected building's buttons were made before the wave, moving and upgrading are not offered during it.
+        if (wave && (shopPanel.activeSelf || !wasWave && selectionBar.activeSelf)) CloseAll();
+        wasWave = wave;
 
+        waveHud.SetPlacing(placementBar.activeSelf);
         waveHud.SetCovered(selectionBar.activeSelf || placementBar.activeSelf || shopPanel.activeSelf || paths);
     }
 
@@ -170,7 +176,7 @@ public class BuildMenuUI : MonoBehaviour
     {
         BuildingManager manager = BuildingManager.Instance;
         selectionTitle.text = building.Definition.HasLevel(building.Level)
-            ? $"{building.Definition.displayName} · Level {building.Level + 1}"
+            ? $"{building.Definition.displayName} · Úroveň {building.Level + 1}"
             : building.Definition.displayName;
         placement.ShowSelection(building.Origin, building.Definition.size, building.transform.GetChild(0));
         selectedBuilding = building;
@@ -183,6 +189,11 @@ public class BuildMenuUI : MonoBehaviour
         }
         else if (BuildingUpgrade.Instance.CanUpgrade(building) && !waveHud.IsWaveActive)
             AddAction("Vylepšiť", upgradeIcon, primaryColor, true, () => upgradePopup.Show(building, () => OnUpgradeBought(building)));
+        else if (building.Level > 0 && !BuildingUpgrade.Instance.CanUpgrade(building))
+            AddAction("Max. úroveň", upgradeIcon, secondaryColor, false, () => { });
+
+        // Nothing below during a wave: guests are inside or on their way, and its speed up and path belong to this spot.
+        if (HasWave(building)) return;
 
         if (building.Definition.isEmploying)
             AddAction("Najať", hireIcon, secondaryColor, true, () =>
@@ -202,7 +213,7 @@ public class BuildMenuUI : MonoBehaviour
         if (building.Definition.IsDecoration)
         {
             // Cleared like jungle, nothing is paid back.
-            AddAction("Cost: 0", clearIcon, primaryColor, true, () =>
+            AddAction("Cena: 0", clearIcon, primaryColor, true, () =>
             {
                 manager.Remove(building);
                 CloseAll();
@@ -212,6 +223,13 @@ public class BuildMenuUI : MonoBehaviour
 
         AddAction("Zbúrať", demolishIcon, destructiveColor, true, () => OpenDemolishDialog(building));
     }
+
+    // Asks the building's own island, the view can be on another one.
+    private static bool HasWave(PlacedBuilding building) => HasWave(building.Origin, building.Definition.size);
+
+    private static bool HasWave(Vector2Int origin, Vector2Int size) =>
+        WaveManager.Instance != null && WaveManager.Instance.IsWaveAt(
+            BuildingManager.Instance.Grid.FootprintCenter(origin, size));
 
     private void OnUpgradeBought(PlacedBuilding building)
     {
@@ -242,7 +260,7 @@ public class BuildMenuUI : MonoBehaviour
         demolishConfirm.onClick.AddListener(() =>
         {
             demolishDialog.SetActive(false);
-            BuildingManager.Instance.Demolish(building);
+            if (!HasWave(building)) BuildingManager.Instance.Demolish(building);
             CloseAll();
         });
         demolishDialog.SetActive(true);
@@ -252,6 +270,7 @@ public class BuildMenuUI : MonoBehaviour
     {
         selectionTitle.text = ruin.RestoredBuilding.displayName + " · zničený";
         placement.ShowSelection(ruin.Origin, ruin.RestoredBuilding.size, ruin.transform);
+        if (HasWave(ruin.Origin, ruin.RestoredBuilding.size)) return;
 
         bool canAfford = ResourceManager.Instance.CanAfford(ruin.RestoreCost);
         AddAction("Obnoviť " + FormatCost(ruin.RestoreCost), buildIcon, primaryColor, canAfford, () =>
@@ -274,6 +293,9 @@ public class BuildMenuUI : MonoBehaviour
             return;
         }
 
+        // Not during a wave on the island it is repaired from.
+        if (WaveManager.Instance != null && WaveManager.Instance.IsWaveRunning(bridge.fromIsland)) return;
+
         selectionTitle.text = bridge.displayName + " · zničený";
         // Stays tappable without the coins, so the player learns what is missing.
         AddAction("Opraviť " + FormatCost(bridge.repairCost), buildIcon, primaryColor, true, () =>
@@ -289,7 +311,7 @@ public class BuildMenuUI : MonoBehaviour
     {
         HarborManager harbors = HarborManager.Instance;
         ShowHarborSelection(harbor, harbors.Definition.size);
-        selectionTitle.text = $"{harbors.Definition.displayName} · Level {harbor.Level + 1}";
+        selectionTitle.text = $"{harbors.Definition.displayName} · Úroveň {harbor.Level + 1}";
 
         if (harbors.CanUpgrade(harbor) && !waveHud.IsWaveActive)
             AddAction("Vylepšiť", upgradeIcon, primaryColor, true, () =>
@@ -300,7 +322,7 @@ public class BuildMenuUI : MonoBehaviour
                     selectionBar.SetActive(usedActions > 0);
                 }));
         else if (!harbors.CanUpgrade(harbor))
-            AddAction("Max. level", upgradeIcon, secondaryColor, false, () => { });
+            AddAction("Max. úroveň", upgradeIcon, secondaryColor, false, () => { });
     }
 
     // Outline and pop like a building, on the cells nearest to the harbor's middle.
@@ -335,7 +357,9 @@ public class BuildMenuUI : MonoBehaviour
 
         selectionTitle.text = manager.Grid.GetCategory(cell).displayName;
         placement.ShowSelection(origin, size, null, true);
-        AddAction("Cost: " + FormatCost(cost), clearIcon, primaryColor, ResourceManager.Instance.CanAfford(cost), () =>
+        if (HasWave(origin, size)) return;
+
+        AddAction("Cena: " + FormatCost(cost), clearIcon, primaryColor, ResourceManager.Instance.CanAfford(cost), () =>
         {
             manager.TryClear(cell);
             CloseAll();
@@ -385,6 +409,12 @@ public class BuildMenuUI : MonoBehaviour
         placement.ClearSelection();
         shopPanel.SetActive(true);
         ShowShopTab(shopFilter);
+    }
+
+    // The open shop says again what the player can afford.
+    private void OnResourceChanged(ResourceType type, long amount, long delta)
+    {
+        if (type == ResourceType.Money && shopPanel.activeSelf) ShowShopTab(shopFilter);
     }
 
     private void ShowShopTab(BuildingCategory? filter)
@@ -463,6 +493,7 @@ public class BuildMenuUI : MonoBehaviour
     {
         placeAt = null;
         selectedBuilding = null;
+        workersPopup.Hide();
         selectionBar.SetActive(false);
         shopPanel.SetActive(false);
         placement.ClearSelection();
@@ -481,13 +512,16 @@ public class BuildMenuUI : MonoBehaviour
     }
 
     // abbreviate keeps short labels short, full numbers read better in sentences.
+    // A price is only shortened when that hides nothing: 1500 is 1.5K, but 1550 stays 1 550.
     public static string FormatCost(ResourceCost[] costs, bool abbreviate = true)
     {
         var text = new StringBuilder();
         foreach (ResourceCost cost in costs)
         {
             if (text.Length > 0) text.Append(", ");
-            text.Append(abbreviate ? ResourceCounterUI.Abbreviate(cost.amount) : cost.amount.ToString("N0"));
+            text.Append(abbreviate && ResourceCounterUI.IsExact(cost.amount)
+                ? ResourceCounterUI.Abbreviate(cost.amount)
+                : ResourceCounterUI.Full(cost.amount));
         }
         return text.ToString();
     }

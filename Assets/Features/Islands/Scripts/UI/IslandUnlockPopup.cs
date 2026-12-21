@@ -33,7 +33,7 @@ public class IslandUnlockPopup : MonoBehaviour
         onClosed = closed;
 
         title.text = $"{islandName} čaká";
-        body.text = $"Tvoja reputácia dosiahla {requiredReputation:N0}. {islandName} môžeš teraz odomknúť a stavať na ňom.";
+        body.text = $"Tvoja reputácia dosiahla {ResourceCounterUI.Full(requiredReputation)}. {islandName} môžeš teraz odomknúť a stavať na ňom.";
         unlockButton.interactable = true;
         dialog.SetActive(true);
     }
