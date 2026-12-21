@@ -191,6 +191,9 @@ public class BuildMenuUI : MonoBehaviour
         else if (BuildingUpgrade.Instance.CanUpgrade(building) && !waveHud.IsWaveActive)
             AddAction("Vylepšiť", upgradeIcon, primaryColor, true, () => upgradePopup.Show(building, () => OnUpgradeBought(building)));
 
+        // Nothing below during a wave: guests are inside or on their way, and its speed up and path belong to this spot.
+        if (HasWave(building)) return;
+
         if (building.Definition.isEmploying)
             AddAction("Najať", hireIcon, secondaryColor, true, () =>
             {
@@ -198,14 +201,12 @@ public class BuildMenuUI : MonoBehaviour
                 workersPopup.Show(building);
             });
 
-        // Not during a wave: guests are on their way to it, and its speed up and path belong to the old spot.
-        if (!HasWave(building))
-            AddAction("Presunúť", moveIcon, secondaryColor, true, () =>
-            {
-                CloseAll();
-                BeginPlacing(building.Definition, null, "Presunúť");
-                placement.BeginMove(building);
-            });
+        AddAction("Presunúť", moveIcon, secondaryColor, true, () =>
+        {
+            CloseAll();
+            BeginPlacing(building.Definition, null, "Presunúť");
+            placement.BeginMove(building);
+        });
         if (!building.Definition.canRemove) return;
 
         if (building.Definition.IsDecoration)
@@ -223,9 +224,11 @@ public class BuildMenuUI : MonoBehaviour
     }
 
     // Asks the building's own island, the view can be on another one.
-    private static bool HasWave(PlacedBuilding building) =>
+    private static bool HasWave(PlacedBuilding building) => HasWave(building.Origin, building.Definition.size);
+
+    private static bool HasWave(Vector2Int origin, Vector2Int size) =>
         WaveManager.Instance != null && WaveManager.Instance.IsWaveAt(
-            BuildingManager.Instance.Grid.FootprintCenter(building.Origin, building.Definition.size));
+            BuildingManager.Instance.Grid.FootprintCenter(origin, size));
 
     private void OnUpgradeBought(PlacedBuilding building)
     {
@@ -256,7 +259,7 @@ public class BuildMenuUI : MonoBehaviour
         demolishConfirm.onClick.AddListener(() =>
         {
             demolishDialog.SetActive(false);
-            BuildingManager.Instance.Demolish(building);
+            if (!HasWave(building)) BuildingManager.Instance.Demolish(building);
             CloseAll();
         });
         demolishDialog.SetActive(true);
@@ -266,6 +269,7 @@ public class BuildMenuUI : MonoBehaviour
     {
         selectionTitle.text = ruin.RestoredBuilding.displayName + " · zničený";
         placement.ShowSelection(ruin.Origin, ruin.RestoredBuilding.size, ruin.transform);
+        if (HasWave(ruin.Origin, ruin.RestoredBuilding.size)) return;
 
         bool canAfford = ResourceManager.Instance.CanAfford(ruin.RestoreCost);
         AddAction("Obnoviť " + FormatCost(ruin.RestoreCost), buildIcon, primaryColor, canAfford, () =>
@@ -287,6 +291,9 @@ public class BuildMenuUI : MonoBehaviour
             islands.ShowBridgeProblem(bridge);
             return;
         }
+
+        // Not during a wave on the island it is repaired from.
+        if (WaveManager.Instance != null && WaveManager.Instance.IsWaveRunning(bridge.fromIsland)) return;
 
         selectionTitle.text = bridge.displayName + " · zničený";
         // Stays tappable without the coins, so the player learns what is missing.
@@ -349,6 +356,8 @@ public class BuildMenuUI : MonoBehaviour
 
         selectionTitle.text = manager.Grid.GetCategory(cell).displayName;
         placement.ShowSelection(origin, size, null, true);
+        if (HasWave(origin, size)) return;
+
         AddAction("Cost: " + FormatCost(cost), clearIcon, primaryColor, ResourceManager.Instance.CanAfford(cost), () =>
         {
             manager.TryClear(cell);
@@ -483,6 +492,7 @@ public class BuildMenuUI : MonoBehaviour
     {
         placeAt = null;
         selectedBuilding = null;
+        workersPopup.Hide();
         selectionBar.SetActive(false);
         shopPanel.SetActive(false);
         placement.ClearSelection();
