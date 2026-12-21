@@ -114,7 +114,7 @@ public class BuildingEmployeesPopup : MonoBehaviour
         if (level != null)
         {
             level.gameObject.SetActive(definition.HasLevel(building.Level));
-            level.text = $"Level {building.Level + 1}";
+            level.text = $"Úroveň {building.Level + 1}";
         }
         picture.sprite = definition.PictureAt(building.Level);
         if (banner != null) banner.sprite = CategoryBanner.Find(banners, definition.category, defaultBanner);

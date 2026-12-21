@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Serialization;
@@ -183,7 +182,7 @@ public class WaveResultsPopup : MonoBehaviour
     }
 
     // A gain on a resource card, thousands apart like the counters: "+1 250".
-    private static string Gain(long amount) => $"+{amount.ToString("#,0", Spaces)}";
+    private static string Gain(long amount) => $"+{ResourceCounterUI.Full(amount)}";
 
     // One cell per need its guests asked for, basic ones first.
     private void FillNeeds(IReadOnlyList<NeedSatisfaction> needs)
@@ -217,9 +216,6 @@ public class WaveResultsPopup : MonoBehaviour
     private const char NoBreak = '\u00A0';
 
     private static string Percent(float share) => $"{Mathf.RoundToInt(share * 100f)}{NoBreak}%";
-
-    //Thousands apart by a space, like the coin counter
-    private static readonly NumberFormatInfo Spaces = new NumberFormatInfo { NumberGroupSeparator = "\u00A0" };
 
     private void OnClaimClicked()
     {

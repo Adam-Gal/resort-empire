@@ -1,3 +1,4 @@
+using System.Globalization;
 using TMPro;
 using UnityEngine;
 
@@ -7,7 +8,7 @@ public class ResourceCounterUI : MonoBehaviour
     [SerializeField] private ResourceType resourceType = ResourceType.Money;
     [SerializeField] private TMP_Text amountText;
 
-    //Show 12.5K instead of 12,500
+    //Show 12.5K instead of 12 500
     [SerializeField] private bool abbreviate = true;
 
     //Show max amount for resources with a cap
@@ -41,14 +42,19 @@ public class ResourceCounterUI : MonoBehaviour
     {
         if (amountText == null) return;
 
-        string text = abbreviate ? Abbreviate(amount) : amount.ToString("N0");
+        string text = abbreviate ? Abbreviate(amount) : Full(amount);
 
         GameResource resource = ResourceManager.Instance != null ? ResourceManager.Instance.GetResource(resourceType) : null;
         if (showCap && resource != null && resource.HasCap)
-            text += "/" + (abbreviate ? Abbreviate(resource.MaxAmount) : resource.MaxAmount.ToString("N0"));
+            text += "/" + (abbreviate ? Abbreviate(resource.MaxAmount) : Full(resource.MaxAmount));
 
         amountText.text = prefix + text;
     }
+
+    private static readonly NumberFormatInfo Spaces = new NumberFormatInfo { NumberGroupSeparator = "\u00A0" };
+
+    // The whole number with thousands apart by a space that never breaks the line: 12 500.
+    public static string Full(long value) => value.ToString("#,0", Spaces);
 
     public static string Abbreviate(long value)
     {

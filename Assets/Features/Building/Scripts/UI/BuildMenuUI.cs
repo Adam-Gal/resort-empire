@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text;
 using TMPro;
 using UnityEngine;
@@ -177,7 +176,7 @@ public class BuildMenuUI : MonoBehaviour
     {
         BuildingManager manager = BuildingManager.Instance;
         selectionTitle.text = building.Definition.HasLevel(building.Level)
-            ? $"{building.Definition.displayName} · Level {building.Level + 1}"
+            ? $"{building.Definition.displayName} · Úroveň {building.Level + 1}"
             : building.Definition.displayName;
         placement.ShowSelection(building.Origin, building.Definition.size, building.transform.GetChild(0));
         selectedBuilding = building;
@@ -190,6 +189,8 @@ public class BuildMenuUI : MonoBehaviour
         }
         else if (BuildingUpgrade.Instance.CanUpgrade(building) && !waveHud.IsWaveActive)
             AddAction("Vylepšiť", upgradeIcon, primaryColor, true, () => upgradePopup.Show(building, () => OnUpgradeBought(building)));
+        else if (building.Level > 0 && !BuildingUpgrade.Instance.CanUpgrade(building))
+            AddAction("Max. úroveň", upgradeIcon, secondaryColor, false, () => { });
 
         // Nothing below during a wave: guests are inside or on their way, and its speed up and path belong to this spot.
         if (HasWave(building)) return;
@@ -212,7 +213,7 @@ public class BuildMenuUI : MonoBehaviour
         if (building.Definition.IsDecoration)
         {
             // Cleared like jungle, nothing is paid back.
-            AddAction("Cost: 0", clearIcon, primaryColor, true, () =>
+            AddAction("Cena: 0", clearIcon, primaryColor, true, () =>
             {
                 manager.Remove(building);
                 CloseAll();
@@ -310,7 +311,7 @@ public class BuildMenuUI : MonoBehaviour
     {
         HarborManager harbors = HarborManager.Instance;
         ShowHarborSelection(harbor, harbors.Definition.size);
-        selectionTitle.text = $"{harbors.Definition.displayName} · Level {harbor.Level + 1}";
+        selectionTitle.text = $"{harbors.Definition.displayName} · Úroveň {harbor.Level + 1}";
 
         if (harbors.CanUpgrade(harbor) && !waveHud.IsWaveActive)
             AddAction("Vylepšiť", upgradeIcon, primaryColor, true, () =>
@@ -321,7 +322,7 @@ public class BuildMenuUI : MonoBehaviour
                     selectionBar.SetActive(usedActions > 0);
                 }));
         else if (!harbors.CanUpgrade(harbor))
-            AddAction("Max. level", upgradeIcon, secondaryColor, false, () => { });
+            AddAction("Max. úroveň", upgradeIcon, secondaryColor, false, () => { });
     }
 
     // Outline and pop like a building, on the cells nearest to the harbor's middle.
@@ -358,7 +359,7 @@ public class BuildMenuUI : MonoBehaviour
         placement.ShowSelection(origin, size, null, true);
         if (HasWave(origin, size)) return;
 
-        AddAction("Cost: " + FormatCost(cost), clearIcon, primaryColor, ResourceManager.Instance.CanAfford(cost), () =>
+        AddAction("Cena: " + FormatCost(cost), clearIcon, primaryColor, ResourceManager.Instance.CanAfford(cost), () =>
         {
             manager.TryClear(cell);
             CloseAll();
@@ -510,9 +511,6 @@ public class BuildMenuUI : MonoBehaviour
         placementBar.SetActive(false);
     }
 
-    //Thousands apart by a space, like on the wave results
-    private static readonly NumberFormatInfo Spaces = new NumberFormatInfo { NumberGroupSeparator = "\u00A0" };
-
     // abbreviate keeps short labels short, full numbers read better in sentences.
     // A price is only shortened when that hides nothing: 1500 is 1.5K, but 1550 stays 1 550.
     public static string FormatCost(ResourceCost[] costs, bool abbreviate = true)
@@ -523,7 +521,7 @@ public class BuildMenuUI : MonoBehaviour
             if (text.Length > 0) text.Append(", ");
             text.Append(abbreviate && ResourceCounterUI.IsExact(cost.amount)
                 ? ResourceCounterUI.Abbreviate(cost.amount)
-                : cost.amount.ToString("#,0", Spaces));
+                : ResourceCounterUI.Full(cost.amount));
         }
         return text.ToString();
     }

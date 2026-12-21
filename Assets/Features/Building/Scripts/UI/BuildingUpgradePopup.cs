@@ -21,6 +21,9 @@ public class BuildingUpgradePopup : MonoBehaviour
     [SerializeField] private TMP_Text capacity;
     [SerializeField] private Button upgradeButton;
     [SerializeField] private TMP_Text upgradePrice;
+
+    //Optional, coin next to the price, hidden while the button counts down
+    [SerializeField] private GameObject upgradeCoin;
     [SerializeField] private Button closeButton;
 
     //Optional, an Image set to Filled that shows how far the upgrade is
@@ -77,6 +80,7 @@ public class BuildingUpgradePopup : MonoBehaviour
 
         BuildingLevel next = ShowLevels(definition, level);
         upgradePrice.text = $"Vylepšiť · {BuildMenuUI.FormatCost(next.upgradeCost)}";
+        if (upgradeCoin != null) upgradeCoin.SetActive(true);
         offeredCost = next.upgradeCost;
         upgradeButton.interactable = ResourceManager.Instance.CanAfford(offeredCost);
 
@@ -92,6 +96,7 @@ public class BuildingUpgradePopup : MonoBehaviour
 
         ShowLevels(target.Definition, target.Level);
         upgradeButton.interactable = false;
+        if (upgradeCoin != null) upgradeCoin.SetActive(false);
 
         upgrading = target;
         showingUpgrade = true;
@@ -187,9 +192,9 @@ public class BuildingUpgradePopup : MonoBehaviour
 
         title.text = definition.displayName;
         picture.sprite = definition.PictureAt(level + 1);
-        if (nextLevel != null) nextLevel.text = $"Level {level + 2}";
+        if (nextLevel != null) nextLevel.text = $"Úroveň {level + 2}";
         if (currentPicture != null) currentPicture.sprite = definition.PictureAt(level);
-        if (currentLevel != null) currentLevel.text = $"Level {level + 1}";
+        if (currentLevel != null) currentLevel.text = $"Úroveň {level + 1}";
         if (banner != null) banner.sprite = CategoryBanner.Find(banners, definition.category, defaultBanner);
 
         capacity.gameObject.SetActive(next.capacity > 0);
