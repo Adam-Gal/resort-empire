@@ -1253,6 +1253,7 @@ GameObject:
   - component: {fileID: 7493570376930605455}
   - component: {fileID: 5291984449233560036}
   - component: {fileID: 6329223017474786683}
+  - component: {fileID: 2733798083563113535}
   m_Layer: 5
   m_Name: Wave
   m_TagString: Untagged
@@ -1366,6 +1367,20 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &2733798083563113535
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2106338390402066470}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d3e4d5943b2247e1b913375ed69b728, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FitBetween
+  leftReserve: 365
+  rightReserve: 505
 --- !u!1 &2375736617401640392
 GameObject:
   m_ObjectHideFlags: 0
@@ -4796,6 +4811,7 @@ GameObject:
   - component: {fileID: 3994907095349678513}
   - component: {fileID: 3730260870101657007}
   - component: {fileID: 5811329298324955721}
+  - component: {fileID: 6059978634868546687}
   m_Layer: 5
   m_Name: Panel
   m_TagString: Untagged
@@ -4869,6 +4885,20 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &6059978634868546687
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8404774186487714723}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d3e4d5943b2247e1b913375ed69b728, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FitBetween
+  leftReserve: 365
+  rightReserve: 505
 --- !u!1 &8554806501695304264
 GameObject:
   m_ObjectHideFlags: 0

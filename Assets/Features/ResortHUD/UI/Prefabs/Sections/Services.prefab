@@ -151,6 +151,8 @@ MonoBehaviour:
   cardTemplate: {fileID: 6281645076611397260}
   detailsPopup: {fileID: 0}
   refreshSeconds: 0.5
+  rightReserve: 180
+  minCardWidth: 274
 --- !u!1001 &554051107139636133
 PrefabInstance:
   m_ObjectHideFlags: 0

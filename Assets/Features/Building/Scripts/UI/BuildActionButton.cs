@@ -38,6 +38,8 @@ public class BuildActionButton : MonoBehaviour
         gameObject.SetActive(true);
     }
 
+    public void SetInteractable(bool interactable) => button.interactable = interactable;
+
     // Grey and not tappable, the caption says why.
     public void ShowGreyed(string text, Sprite picture)
     {

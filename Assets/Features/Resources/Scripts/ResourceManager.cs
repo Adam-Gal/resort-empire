@@ -90,6 +90,17 @@ public class ResourceManager : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
+    // Drops the resources of this session without saving them, used when the game starts over.
+    // Instance is cleared right away, so the copy in the next loaded scene takes over and reads its save again.
+    public static void Discard()
+    {
+        if (Instance == null) return;
+        GameObject old = Instance.gameObject;
+        Instance = null;
+        old.SetActive(false);
+        Destroy(old);
+    }
+
 
     public GameResource GetResource(ResourceType type)
     {

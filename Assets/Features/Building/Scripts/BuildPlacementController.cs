@@ -40,6 +40,9 @@ public class BuildPlacementController : MonoBehaviour
     private Vector2Int grabOffset;
 
     public bool IsPlacing => definition != null;
+
+    // Another tool owns the pointer, like drawing paths: taps select nothing.
+    public bool Suspended { get; set; }
     public BuildingDefinition Definition => definition;
 
     // Footprint around a cell, the same one the ghost uses.
@@ -85,7 +88,7 @@ public class BuildPlacementController : MonoBehaviour
 
     public void Confirm()
     {
-        if (!IsPlacing || !canConfirm) return;
+        if (!IsPlacing || !canConfirm || IsWaveUnderGhost()) return;
 
         BuildingManager manager = BuildingManager.Instance;
         bool done = moving != null ? manager.TryMove(moving, origin) : manager.TryPlace(definition, origin);
@@ -124,7 +127,7 @@ public class BuildPlacementController : MonoBehaviour
             {
                 var cell = (Vector2Int)position;
                 UnityEngine.Object occupant = grid.GetOccupant(cell);
-                if ((occupant == null || occupant == moving) && !grid.IsLocked(cell) && !grid.IsBlocked(cell) &&definition.CanStandOn(grid.GetCategory(cell)))
+                if ((occupant == null || occupant == moving) && !grid.IsLocked(cell) && !grid.IsBlocked(cell) && !grid.IsPath(cell) && definition.CanStandOn(grid.GetCategory(cell)))
                     overlay.SetTile(position, overlayTile);
             }
         }
@@ -132,6 +135,7 @@ public class BuildPlacementController : MonoBehaviour
 
     private void Update()
     {
+        if (Suspended) return;
         if (IsPlacing)
             UpdateGhostDrag();
         else
@@ -179,7 +183,8 @@ public class BuildPlacementController : MonoBehaviour
         BuildGrid grid = manager.Grid;
         origin = next;
         ghost.transform.position = manager.SpritePosition(definition, origin);
-        canConfirm = grid.CanPlace(definition, origin, moving);
+        // The view can be dragged to an island whose wave is running, nothing goes down there.
+        canConfirm = grid.CanPlace(definition, origin, moving) && !IsWaveUnderGhost();
 
         // The ghost hides the cells under it, so it carries the color too.
         Color color = canConfirm ? validColor : invalidColor;
@@ -193,6 +198,10 @@ public class BuildPlacementController : MonoBehaviour
 
         CanConfirmChanged?.Invoke(canConfirm);
     }
+
+    private bool IsWaveUnderGhost() =>
+        WaveManager.Instance != null &&
+        WaveManager.Instance.IsWaveAt(BuildingManager.Instance.Grid.FootprintCenter(origin, definition.size));
 
     private void UpdateTap()
     {
