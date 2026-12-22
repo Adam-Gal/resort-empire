@@ -16794,6 +16794,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 94976fa4242ba28419627ad6b2e9e9f2, type: 2}
   - {fileID: 11400000, guid: 2cf54106d343d614b88c70d5367be861, type: 2}
   - {fileID: 11400000, guid: 557d91fb6ff0a584a913e8ccc8f1cc39, type: 2}
+  - {fileID: 11400000, guid: 4c72cf856bfa7204683fa2692fc6a107, type: 2}
   ruins:
   - {fileID: 560695543}
   startingBuildings:
