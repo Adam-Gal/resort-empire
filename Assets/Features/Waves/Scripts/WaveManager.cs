@@ -94,6 +94,9 @@ public class WaveManager : MonoBehaviour
 
     public bool IsWaveRunning(string islandId) => sessions.ContainsKey(islandId);
 
+    // Whether the island under a world point has a wave. Nothing is built or moved there meanwhile.
+    public bool IsWaveAt(Vector3 world) => IsWaveRunning(IslandIdAt(world));
+
     // Waves ever started on the island, the running one included.
     public int GetWaveCount(string islandId)
     {
@@ -273,6 +276,8 @@ public class WaveManager : MonoBehaviour
         foreach (WaveSessionSaveData entry in data.sessions)
         {
             if (entry == null || string.IsNullOrEmpty(entry.islandId) || entry.phase == WavePhase.Ended) continue;
+            // Older saves may hold a wave on an island that is now an extension of another one.
+            if (IslandProgress.Instance != null && !IslandProgress.Instance.IsWaveIsland(entry.islandId)) continue;
             float window = entry.requestWindowSeconds > 0f ? entry.requestWindowSeconds : settings.requestWindowSeconds;
             var session = new WaveSession(entry.islandId, entry.number, window, entry.phase, Mathf.Max(0f, entry.elapsedSeconds));
             if (entry.spedUpBuildings != null)

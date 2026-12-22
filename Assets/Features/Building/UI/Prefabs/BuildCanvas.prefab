@@ -925,6 +925,7 @@ MonoBehaviour:
   capacity: {fileID: 3466001356338518998}
   upgradeButton: {fileID: 5117689844468778305}
   upgradePrice: {fileID: 8636114663834740260}
+  upgradeCoin: {fileID: 1007395910139361234}
   closeButton: {fileID: 3210283151833304590}
 --- !u!1 &1139990057705136260
 GameObject:

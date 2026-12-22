@@ -81,7 +81,7 @@ public class StarterGiftPopup : MonoBehaviour
             shown.SetActive(amount > 0);
             if (amount <= 0) continue;
 
-            string text = "+" + amount.ToString("N0");
+            string text = "+" + ResourceCounterUI.Full(amount);
             slot.text.text = text;
         }
     }

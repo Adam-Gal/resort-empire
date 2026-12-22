@@ -64,6 +64,7 @@ public class GuestRoutes : IGuestRoutes
     private int version = -1;
     private int buildingCount = -1;
     private GuestRoute harborLine;
+    private GuestRoute harborWalkIn;
 
     public GuestRoutes(string islandId, PathNetwork paths)
     {
@@ -107,8 +108,33 @@ public class GuestRoutes : IGuestRoutes
             GuestRoute route = Get(GuestSimulation.HarborKey, key);
             if (route.OnPaths && route.Length > .5f && (harborLine == null || route.Length < harborLine.Length)) harborLine = route;
         }
+        harborWalkIn = harborLine;
+        if (harborLine != null) harborLine = OffThePier(harborLine);
         return harborLine;
     }
+
+    // The same way as HarborLine but from the boat, down the pier: how a guest just off the boat gets into the line.
+    public GuestRoute HarborWalkIn()
+    {
+        HarborLine();
+        return harborWalkIn;
+    }
+
+    // The line starts where guests step on land, so the pier stays free for those coming off the boat.
+    private GuestRoute OffThePier(GuestRoute route)
+    {
+        Harbor harbor = Resolve(GuestSimulation.HarborKey) as Harbor;
+        if (paths == null || !paths.TryGetPier(harbor, out Vector3 sea, out Vector3 land)) return route;
+        int first = 0;
+        while (first < route.points.Count - 2 && (Flat(route.points[first]) == Flat(sea) || Flat(route.points[first]) == Flat(land))) first++;
+        if (first == 0) return route;
+        var onLand = new GuestRoute { OnPaths = route.OnPaths };
+        for (int i = first; i < route.points.Count; i++) onLand.points.Add(route.points[i]);
+        onLand.Measure();
+        return onLand;
+    }
+
+    private static Vector3 Flat(Vector3 point) => new Vector3(point.x, point.y, 0f);
 
     // Where a place stands, the start of a walk from it.
     public Vector3 Position(string place) => Get(place, place).points.Count > 0 ? Get(place, place).points[0] : Vector3.zero;
@@ -123,6 +149,7 @@ public class GuestRoutes : IGuestRoutes
         buildingCount = nowCount;
         cache.Clear();
         harborLine = null;
+        harborWalkIn = null;
         buildings.Clear();
         if (BuildingManager.Instance == null) return;
         foreach (PlacedBuilding building in BuildingManager.Instance.Placed)

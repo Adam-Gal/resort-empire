@@ -178,6 +178,8 @@ public class GuestManager : MonoBehaviour
         foreach (GuestWaveData wave in data.waves)
         {
             if (wave == null || string.IsNullOrEmpty(wave.islandId)) continue;
+            // Older saves may hold guests of an island that is now an extension of another one.
+            if (IslandProgress.Instance != null && !IslandProgress.Instance.IsWaveIsland(wave.islandId)) continue;
             wave.guests ??= new List<GuestData>();
 
             // Saves from before parties had ids: number them, so each keeps its own figure.

@@ -25,11 +25,19 @@ public class BuildingManager : MonoBehaviour
     //Smoke when a building is demolished or jungle is cleared
     [SerializeField] private RemovalEffect removalEffect;
 
+    //Hop a building lands with when it is built, moved, restored or gets its next level. Amount is how far
+    //it squashes and stretches, 0 turns it off
+    [SerializeField, Range(0f, .5f)] private float bounceAmount = .18f;
+    [SerializeField, Min(0f)] private float bounceDuration = .45f;
+
     //Sorts together with the clearable tiles, which use the same order
     [SerializeField] private int sortingOrder = 200;
 
     // Anything on the island changed, UI should refresh.
     public event Action Changed;
+
+    // A building was bought, moved or restored and stands on its new spot.
+    public event Action<PlacedBuilding> Settled;
 
     private readonly List<PlacedBuilding> placed = new List<PlacedBuilding>();
     private BuildingSaveData saveData;
@@ -38,6 +46,11 @@ public class BuildingManager : MonoBehaviour
     public IReadOnlyList<BuildingDefinition> Buildings => buildings;
     public IReadOnlyList<PlacedBuilding> Placed => placed;
     public BuildGrid Grid => grid;
+
+    // Path pieces in the save, PathNetwork reads them once on load.
+    // PathsLaid is false for a save from before paths were built by hand.
+    public IReadOnlyList<Vector2Int> SavedPaths => saveData != null ? saveData.paths : (IReadOnlyList<Vector2Int>)Array.Empty<Vector2Int>();
+    public bool PathsLaid => saveData != null && saveData.pathsLaid;
 
     private string SavePath => Path.Combine(Application.persistentDataPath, saveFileName);
     private string TempSavePath => SavePath + ".tmp";
@@ -79,8 +92,10 @@ public class BuildingManager : MonoBehaviour
         if (!grid.CanPlace(definition, origin)) return false;
         if (!ResourceManager.Instance.TrySpend(definition.cost)) return false;
 
-        Spawn(definition, origin);
+        PlacedBuilding building = Spawn(definition, origin);
+        Bounce(building);
         WriteBuildings();
+        Settled?.Invoke(building);
         return true;
     }
 
@@ -96,7 +111,9 @@ public class BuildingManager : MonoBehaviour
 
         // The same smoke a finished upgrade gets, over the new spot.
         if (removalEffect != null) Instantiate(removalEffect).Play(grid.FootprintCenter(origin, size), size, null);
+        Bounce(building);
         WriteBuildings();
+        Settled?.Invoke(building);
         return true;
     }
 
@@ -141,7 +158,14 @@ public class BuildingManager : MonoBehaviour
 
         AddVisual(building);
         PositionBuilding(building);
+        Bounce(building);
         WriteBuildings();
+    }
+
+    private void Bounce(PlacedBuilding building)
+    {
+        Vector3 ground = grid.FootprintCenter(building.Origin, building.Definition.size);
+        PlaceBounce.Play(building.transform.GetChild(0), ground, bounceAmount, bounceDuration);
     }
 
     // Part of the price and of every upgrade bought, the one still being built too.
@@ -241,10 +265,12 @@ public class BuildingManager : MonoBehaviour
         if (ruin == null || !ResourceManager.Instance.TrySpend(ruin.RestoreCost)) return false;
 
         grid.SetOccupant(ruin.Origin, ruin.RestoredBuilding.size, null);
-        Spawn(ruin.RestoredBuilding, ruin.Origin);
+        PlacedBuilding building = Spawn(ruin.RestoredBuilding, ruin.Origin);
+        Bounce(building);
         saveData.restoredRuins.Add(ruin.RestoredBuilding.id);
         Destroy(ruin.gameObject);
         WriteBuildings();
+        Settled?.Invoke(building);
         return true;
     }
 
@@ -394,6 +420,17 @@ public class BuildingManager : MonoBehaviour
 
         saveData.startingBuildingsPlaced = true;
         WriteBuildings();
+    }
+
+    // The whole path layout, stored with the buildings so both always load together.
+    public void WritePaths(IEnumerable<Vector2Int> cells)
+    {
+        if (saveData == null) return;
+        saveData.paths.Clear();
+        saveData.paths.AddRange(cells);
+        saveData.pathsLaid = true;
+        saveData.version = 2;
+        isChanged = true;
     }
 
     private void WriteBuildings()

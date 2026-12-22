@@ -11,6 +11,8 @@ public class WaveHud : MonoBehaviour
 
     public bool IsWaveActive { get; private set; }
 
+    private bool isPlacing;
+
     private void Awake()
     {
         Apply();
@@ -19,6 +21,14 @@ public class WaveHud : MonoBehaviour
     public void SetWaveActive(bool active)
     {
         IsWaveActive = active;
+        Apply();
+    }
+
+    // A building is being placed or moved, a wave can only start once it is put down or cancelled.
+    public void SetPlacing(bool placing)
+    {
+        if (isPlacing == placing) return;
+        isPlacing = placing;
         Apply();
     }
 
@@ -32,7 +42,7 @@ public class WaveHud : MonoBehaviour
     private void Apply()
     {
         services.SetActive(IsWaveActive);
-        idlePanel.SetActive(!IsWaveActive);
+        idlePanel.SetActive(!IsWaveActive && !isPlacing);
     }
 
     [ContextMenu("Debug/Toggle Wave")]

@@ -1,0 +1,624 @@
+fileFormatVersion: 2
+guid: 3cb8cb5fc8a73f84b8a09cf5c280f16c
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -4636321571463804992
+    second: AquaParkLevel4_0
+  - first:
+      213: 1536169845235321092
+    second: AquaParkLevel4_1
+  - first:
+      213: 3089725158129901282
+    second: AquaParkLevel4_2
+  - first:
+      213: -4680911351206704094
+    second: AquaParkLevel4_3
+  - first:
+      213: 8933267033809223808
+    second: AquaParkLevel4_4
+  - first:
+      213: 5048315233628493716
+    second: AquaParkLevel4_5
+  - first:
+      213: -1136546250081466807
+    second: AquaParkLevel4_6
+  - first:
+      213: -1986704224928153939
+    second: AquaParkLevel4_7
+  - first:
+      213: -6293694856647678661
+    second: AquaParkLevel4_8
+  - first:
+      213: -2899230481558348913
+    second: AquaParkLevel4_9
+  - first:
+      213: -6721069767058641724
+    second: AquaParkLevel4_10
+  - first:
+      213: -4013386542444165036
+    second: AquaParkLevel4_11
+  - first:
+      213: 4491976912545620873
+    second: AquaParkLevel4_12
+  - first:
+      213: 2607371960270661181
+    second: AquaParkLevel4_13
+  - first:
+      213: -6006573753366042325
+    second: AquaParkLevel4_14
+  - first:
+      213: 1923564219323117765
+    second: AquaParkLevel4_15
+  - first:
+      213: -774722629005154044
+    second: AquaParkLevel4_16
+  - first:
+      213: 2265800781818072860
+    second: AquaParkLevel4_17
+  - first:
+      213: 8527361945968900440
+    second: AquaParkLevel4_18
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 2
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 2
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: AquaParkLevel4_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 1521
+        height: 1016
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0c74b64581a78afb0800000000000000
+      internalID: -4636321571463804992
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_1
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 794
+        width: 6
+        height: 26
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4090be3d552915510800000000000000
+      internalID: 1536169845235321092
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_2
+      rect:
+        serializedVersion: 2
+        x: 1126
+        y: 77
+        width: 17
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2ee9be749a8e0ea20800000000000000
+      internalID: 3089725158129901282
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_3
+      rect:
+        serializedVersion: 2
+        x: 1160
+        y: 79
+        width: 7
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 22c0b363def0a0fb0800000000000000
+      internalID: -4680911351206704094
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_4
+      rect:
+        serializedVersion: 2
+        x: 134
+        y: 45
+        width: 11
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 08008e9690759fb70800000000000000
+      internalID: 8933267033809223808
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_5
+      rect:
+        serializedVersion: 2
+        x: 1104
+        y: 57
+        width: 7
+        height: 19
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4979e9635f73f0640800000000000000
+      internalID: 5048315233628493716
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_6
+      rect:
+        serializedVersion: 2
+        x: 1112
+        y: 48
+        width: 7
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 946871d053d2a30f0800000000000000
+      internalID: -1136546250081466807
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_7
+      rect:
+        serializedVersion: 2
+        x: 1114
+        y: 45
+        width: 21
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: daeb36f880fcd64e0800000000000000
+      internalID: -1986704224928153939
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_8
+      rect:
+        serializedVersion: 2
+        x: 1136
+        y: 57
+        width: 9
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b35efc09fdd48a8a0800000000000000
+      internalID: -6293694856647678661
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_9
+      rect:
+        serializedVersion: 2
+        x: 1166
+        y: 58
+        width: 13
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f8bdab0ec3dd3c7d0800000000000000
+      internalID: -2899230481558348913
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_10
+      rect:
+        serializedVersion: 2
+        x: 1182
+        y: 45
+        width: 7
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4cc2ad718a6f9b2a0800000000000000
+      internalID: -6721069767058641724
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_11
+      rect:
+        serializedVersion: 2
+        x: 1294
+        y: 53
+        width: 17
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 458484714369d48c0800000000000000
+      internalID: -4013386542444165036
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_12
+      rect:
+        serializedVersion: 2
+        x: 1078
+        y: 33
+        width: 9
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 983a983d335b65e30800000000000000
+      internalID: 4491976912545620873
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_13
+      rect:
+        serializedVersion: 2
+        x: 1176
+        y: 43
+        width: 7
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d362f31cbfe3f2420800000000000000
+      internalID: 2607371960270661181
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_14
+      rect:
+        serializedVersion: 2
+        x: 1200
+        y: 35
+        width: 7
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b29ae69defc54aca0800000000000000
+      internalID: -6006573753366042325
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_15
+      rect:
+        serializedVersion: 2
+        x: 1230
+        y: 37
+        width: 7
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5c0f76b477fd1ba10800000000000000
+      internalID: 1923564219323117765
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_16
+      rect:
+        serializedVersion: 2
+        x: 1278
+        y: 6
+        width: 21
+        height: 44
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 409e0b2afd1af35f0800000000000000
+      internalID: -774722629005154044
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_17
+      rect:
+        serializedVersion: 2
+        x: 1304
+        y: 23
+        width: 7
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c1f811c6ecdb17f10800000000000000
+      internalID: 2265800781818072860
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: AquaParkLevel4_18
+      rect:
+        serializedVersion: 2
+        x: 1274
+        y: 0
+        width: 23
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 859f8ac8286475670800000000000000
+      internalID: 8527361945968900440
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      AquaParkLevel4_0: -4636321571463804992
+      AquaParkLevel4_1: 1536169845235321092
+      AquaParkLevel4_10: -6721069767058641724
+      AquaParkLevel4_11: -4013386542444165036
+      AquaParkLevel4_12: 4491976912545620873
+      AquaParkLevel4_13: 2607371960270661181
+      AquaParkLevel4_14: -6006573753366042325
+      AquaParkLevel4_15: 1923564219323117765
+      AquaParkLevel4_16: -774722629005154044
+      AquaParkLevel4_17: 2265800781818072860
+      AquaParkLevel4_18: 8527361945968900440
+      AquaParkLevel4_2: 3089725158129901282
+      AquaParkLevel4_3: -4680911351206704094
+      AquaParkLevel4_4: 8933267033809223808
+      AquaParkLevel4_5: 5048315233628493716
+      AquaParkLevel4_6: -1136546250081466807
+      AquaParkLevel4_7: -1986704224928153939
+      AquaParkLevel4_8: -6293694856647678661
+      AquaParkLevel4_9: -2899230481558348913
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

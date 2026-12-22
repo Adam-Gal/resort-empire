@@ -18,6 +18,10 @@ public class BoatManager : MonoBehaviour
     //Boat made for every wave, a BoatView on it sets how it looks
     [SerializeField] private GameObject boatPrefab;
 
+    //Boat for each harbor level, the first one for level 0: a better harbor gets bigger ships.
+    //A level past the end gets the last one, an empty slot the boat prefab
+    [SerializeField] private GameObject[] boatsByHarborLevel = new GameObject[0];
+
     //How every boat moves, they all share it so they sail at the same speed
     [SerializeField] private BoatMotion motion = new BoatMotion();
 
@@ -129,7 +133,7 @@ public class BoatManager : MonoBehaviour
         handled[session.IslandId] = session.Number;
         if (session.Phase == WavePhase.Ended || boatPrefab == null) return;
 
-        if (!FindRoutes(session.IslandId, out BoatRoute wayIn, out BoatRoute wayOut))
+        if (!FindRoutes(session.IslandId, out BoatRoute wayIn, out BoatRoute wayOut, out int harborLevel))
         {
             Debug.Log($"[BoatManager] No boat sails to island {session.IslandId}: it has no harbor, the harbor is below " +
                       $"level {minHarborLevel}, its site in HarborManager has no boat start, or the level's art has no " +
@@ -144,15 +148,16 @@ public class BoatManager : MonoBehaviour
         // A wave that already began, loaded from the save, finds its boat docked.
         bool docked = session.Phase != WavePhase.Arriving;
         var boat = new Boat(session.IslandId, session.Number, wayIn, wayOut, motion, docked);
-        boats.Add(new Entry { boat = boat, view = Spawn(boat) });
+        boats.Add(new Entry { boat = boat, view = Spawn(boat, PrefabFor(harborLevel)) });
         session.Arrival = boat;
     }
 
     // The ways in to and out from the island's harbor, false when no boat can sail there.
     // A site without a leave route sends its boats back the way they came.
-    private bool FindRoutes(string islandId, out BoatRoute wayIn, out BoatRoute wayOut)
+    private bool FindRoutes(string islandId, out BoatRoute wayIn, out BoatRoute wayOut, out int harborLevel)
     {
         wayIn = wayOut = null;
+        harborLevel = 0;
         HarborManager harbors = HarborManager.Instance;
         if (harbors == null) return false;
 
@@ -160,6 +165,17 @@ public class BoatManager : MonoBehaviour
         pathOut.Clear();
         if (!harbors.TryGetBoatPaths(islandId, pathIn, pathOut, out Harbor harbor)) return false;
         if (harbor.Level < minHarborLevel) return false;
+        harborLevel = harbor.Level;
+
+        // A big ship stops further out, so it lies beside the pier instead of over it.
+        GameObject prefab = PrefabFor(harborLevel);
+        BoatView view = prefab != null ? prefab.GetComponent<BoatView>() : null;
+        if (view != null && view.DockClearance > 0f && pathIn.Count > 0)
+        {
+            Vector3 dock = DockPoint(pathIn[pathIn.Count - 1], harbor.Center, view.DockClearance);
+            pathIn[pathIn.Count - 1] = dock;
+            if (pathOut.Count > 0) pathOut[0] = dock;
+        }
 
         wayIn = BoatRoute.Through(pathIn, routeStep);
         if (wayIn == null) return false;
@@ -173,9 +189,29 @@ public class BoatManager : MonoBehaviour
         return wayOut != null;
     }
 
-    private BoatView Spawn(Boat boat)
+    // The boat that sails to a harbor of this level.
+    public GameObject PrefabFor(int harborLevel) => PickForLevel(boatsByHarborLevel, harborLevel, boatPrefab);
+
+    // The entry for the level, the last one past the end, the fallback for an empty slot or list.
+    public static GameObject PickForLevel(GameObject[] byLevel, int level, GameObject fallback)
     {
-        GameObject made = Instantiate(boatPrefab, boat.Position, Quaternion.identity, transform);
+        if (byLevel == null || byLevel.Length == 0) return fallback;
+        GameObject picked = byLevel[Mathf.Clamp(level, 0, byLevel.Length - 1)];
+        return picked != null ? picked : fallback;
+    }
+
+    // Where a boat stops: the BoatAnchor moved this far further out, away from the middle of the harbor.
+    public static Vector3 DockPoint(Vector3 anchor, Vector3 harborCenter, float clearance)
+    {
+        Vector3 away = anchor - harborCenter;
+        away.z = 0f;
+        if (clearance <= 0f || away.sqrMagnitude < 1e-6f) return anchor;
+        return anchor + away.normalized * clearance;
+    }
+
+    private BoatView Spawn(Boat boat, GameObject prefab)
+    {
+        GameObject made = Instantiate(prefab, boat.Position, Quaternion.identity, transform);
         made.name = $"Boat {boat.IslandId} #{boat.WaveNumber}";
 
         SortingGroup sorting = made.GetComponent<SortingGroup>();

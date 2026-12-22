@@ -1,80 +1,42 @@
+using System.Collections;
 using System.Collections.Generic;
 using ResortEmpire.Presentation;
 using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Tilemaps;
 
-// Paths are drawn on their own from each harbor to every building guests use.
-// They are worked out again only when the layout changes, never per frame, and from the
-// layout alone, so a loaded save draws the same paths without storing them.
-// Paths never block building: a building placed on one makes the path go around it.
+// The paths on the islands. One piece lies on exactly one cell of the build grid and joins the pieces on its
+// four sides, its tile is picked from them. The player lays and erases pieces, they are saved with the buildings.
 //
-// A path is two cells wide. It is laid in 2x2 blocks named by their lowest cell, and each
-// block is one tile drawn on its middle (the path tilemap's tile anchor is 1,1).
-// Blocks step two cells, so pieces sit edge to edge and turn with real corner tiles.
-// To land exactly on a door a path may take a one-cell step. The piece it lays is always a
-// straight one, never a corner, so the overlap keeps the strip's edges clean.
-// The steps can line up with the pier two ways along it; each rebuild tries both and keeps
-// the one that reaches the most buildings, nearest their doors, with the least path.
+// Each harbor has a fixed first piece where its pier meets the land. A building is reached when a piece joined to
+// a harbor lies in front of its door, or anywhere along its sides when it has no door. Nothing is built over a path.
 //
-// A building no path reaches is tinted red, and a short error notice says so the moment it happens.
+// Saves from before the player built paths hold none. For those the paths are laid once the way the game used to:
+// from the harbors to every building, the cheapest way over free ground. The result is saved and is the
+// player's from then on.
+//
+// A building no path reaches is tinted red, and a short error notice says so when a reached one gets cut off.
 public class PathNetwork : MonoBehaviour
 {
-    // NE (+x), NW (+y), SW (-x), SE (-y). Bit 1 << index is that side in the Path_Connect tiles.
-    private static readonly Vector2Int[] Directions =
-    {
-        new Vector2Int(1, 0), new Vector2Int(0, 1), new Vector2Int(-1, 0), new Vector2Int(0, -1)
-    };
-
-    private const int Width = 2;
-
-    //Search states per block: entered by a whole step in one of 4 directions, by none (a start),
-    //or by a one-cell step in one of 4 directions (HalfStepState + direction)
-    private const int NoDirection = 4;
-    private const int HalfStepState = 5;
-    private const int StatesPerCell = 9;
-    private const int StepCost = 2;
-
-    //Makes paths run straight instead of in steps
-    private const int TurnCost = 2;
-
-    //A one-cell step inside a straight run, dear so paths take it only to line up with a door
-    private const int HalfStepCost = 4;
-
-    //Added for a block touching shore, so paths keep off it unless there is no other way
-    private const int ShoreCost = 3;
-
-    //Added per rank when a path ends off its door, so a slightly longer way to the door itself wins
-    private const int RankCost = 4;
-    private const int MaxRank = 2;
-
-    //More than the dearest step, so the bucket queue never wraps onto itself
-    private const int BucketCount = HalfStepCost + TurnCost + ShoreCost + RankCost * MaxRank + 1;
-
-    //Ways the two-cell steps can line up with a pier, a cell further along it or not
-    private const int Alignments = 2;
-    private const byte NotDrawn = 255;
-
-    private static readonly ProfilerMarker RebuildMarker = new ProfilerMarker("PathNetwork.Rebuild");
+    private static readonly ProfilerMarker RefreshMarker = new ProfilerMarker("PathNetwork.Refresh");
 
     [SerializeField] private BuildGrid grid;
     [SerializeField] private Tilemap pathLayer;
+    [SerializeField] private PathSettings settings;
 
-    //Index is the mask of open sides: 1 NE, 2 NW, 4 SW, 8 SE. Tiles cover 2x2 cells
+    //Index is the mask of open sides: 1 NE, 2 NW, 4 SW, 8 SE. Each tile covers one cell
     [SerializeField] private TileBase[] connectTiles = new TileBase[16];
 
     //Ground a path may cross, jungle and water are left out
     [SerializeField] private TileCategory[] walkableTiles;
 
-    //Ground paths cross only when they must, like the shore where piers meet the land or in front of a beach bar
+    //Ground paths may cross but suggested ones keep off, like the shore where piers meet the land
     [SerializeField] private TileCategory[] landingTiles = new TileCategory[0];
 
     //The island tilemaps, paths stay inside their bounds
     [SerializeField] private Tilemap[] area;
 
-    //How many cells from a harbor its path may start
-    [SerializeField, Min(1)] private int harborReach = 8;
-    //Multiplies the art of a building no path can reach, its door is blocked or cut off from the harbor
+    //Multiplies the art of a building no path reaches, its door is blocked or cut off from the harbor
     [SerializeField] private Color blockedTint = new Color(1f, .45f, .45f, 1f);
 
     //Error notice shown when a building gets cut off. {0} is the building's name
@@ -83,102 +45,86 @@ public class PathNetwork : MonoBehaviour
     [SerializeField] private string noRouteText = "{0}: chýba cesta";
     [SerializeField] private bool logTimings;
 
+    //Smoke an erased piece sinks into, the one buildings get when demolished
+    [SerializeField] private RemovalEffect removalEffect;
+
     private int xMin, yMin, width, height;
     private bool ready;
 
-    //Terrain, blocked areas and locks. Worked out again only when an island opens
+    //Terrain, landmarks and locks. Worked out again only when an island opens
     private bool[] baseWalkable;
     private bool[] shore;
     private bool baseDirty = true;
 
-    //Buildings, ruins and jungle on a cell, read lazily during one rebuild
-    private bool[] occupied;
-    private int[] occupiedStamp;
+    //Pieces the player laid, saved
+    private readonly HashSet<Vector2Int> cells = new HashSet<Vector2Int>();
 
-    //Stamps start above the arrays' zeroes, so nothing counts as set before the first rebuild
-    private int generation = 1;
-    private int currentTargetStamp;
+    //First piece of each harbor, never saved or erased, and the side it opens towards the pier
+    private readonly Dictionary<Harbor, Vector2Int> harborRoots = new Dictionary<Harbor, Vector2Int>();
+    private readonly Dictionary<Vector2Int, int> rootOpen = new Dictionary<Vector2Int, int>();
 
-    //Blocks drawn this rebuild, by their lowest cell
-    private int[] inNetworkStamp;
-    private byte[] links;
-    private byte[] drawn;
-    private readonly List<int> network = new List<int>();
+    //Each harbor's pier down its middle, from the sea end where guests step on and off the boat to the land end
+    private readonly Dictionary<Harbor, (Vector3 sea, Vector3 land)> piers = new Dictionary<Harbor, (Vector3, Vector3)>();
 
-    //Blocks on screen now, so a rebuild only touches tiles that change
-    private readonly List<int> drawnBlocks = new List<int>();
+    //Pieces joined to a harbor, and the piece each reached building is entered from
+    private readonly HashSet<Vector2Int> reached = new HashSet<Vector2Int>();
+    private readonly Dictionary<PlacedBuilding, Vector2Int> buildingEntries = new Dictionary<PlacedBuilding, Vector2Int>();
+    private readonly Dictionary<Vector2Int, int> entryOpen = new Dictionary<Vector2Int, int>();
 
-    //Blocks new paths may branch from
-    private readonly List<int> sources = new List<int>();
-
-    //Cells under a path, for IsPath
-    private int[] coveredStamp;
-
-    //Blocks of a one-cell step, nothing branches from them
-    private int[] noBranchStamp;
-
-    //Search state, one per block and the direction it was entered from
-    private int[] cost;
-    private int[] previous;
-    private int[] searchStamp;
-    private int searchGeneration;
-    private readonly List<int>[] buckets = new List<int>[BucketCount];
-
-    //A building still to connect and the blocks along its sides that reach it
-    private struct Target
-    {
-        public PlacedBuilding building;
-        public int approachStart;
-        public int approachCount;
-        public bool connected;
-    }
-
-    //Where a path may end for a building: the block, the way into the building, and how far it is
-    //from the ideal spot (0 right on the door, more when tucked under the front or slid aside)
-    private struct Approach
-    {
-        public int block;
-        public int direction;
-        public int rank;
-    }
+    //Tiles on screen now, so a refresh only touches tiles that change
+    private readonly Dictionary<Vector2Int, int> drawn = new Dictionary<Vector2Int, int>();
+    private readonly Dictionary<Vector2Int, int> wanted = new Dictionary<Vector2Int, int>();
+    private readonly List<Vector2Int> cellBuffer = new List<Vector2Int>();
 
     private readonly HashSet<PlacedBuilding> blocked = new HashSet<PlacedBuilding>();
-
-    //Blocked ones whose door spot itself is taken, the rest only lack a route
-    private readonly HashSet<PlacedBuilding> doorCovered = new HashSet<PlacedBuilding>();
     private readonly HashSet<PlacedBuilding> nowBlocked = new HashSet<PlacedBuilding>();
+    private readonly HashSet<PlacedBuilding> doorCovered = new HashSet<PlacedBuilding>();
+    private readonly HashSet<PlacedBuilding> connectedBefore = new HashSet<PlacedBuilding>();
     private readonly Dictionary<SpriteRenderer, Color> originalColors = new Dictionary<SpriteRenderer, Color>();
     private readonly List<SpriteRenderer> spriteBuffer = new List<SpriteRenderer>();
 
-    private readonly List<Target> targets = new List<Target>();
-    private readonly List<Approach> approaches = new List<Approach>();
-    private int[] targetStamp;
-    private int[] approachAt;
+    private readonly List<Vector2Int> entryBuffer = new List<Vector2Int>();
+    private readonly List<Vector2Int> walkBuffer = new List<Vector2Int>();
 
-    //How far the ends of the current layout are from their doors, summed
-    private int rankSum;
+    //Pieces still hopping in, with the time their hop starts
+    private readonly Dictionary<Vector2Int, float> hops = new Dictionary<Vector2Int, float>();
+    private readonly List<Vector2Int> hopBuffer = new List<Vector2Int>();
+    private Coroutine hopping;
 
+    private bool needsLegacyLayout;
+    private bool needsDoorCheck = true;
+    private bool firstRefresh = true;
+    private int pathRevision;
     private int lastSignature;
-    private bool forceRebuild = true;
+    private bool forceRefresh = true;
 
-    //Guest routes: blocks the laid paths join, where each building's path ends and where each harbor's starts.
-    //Written by every Lay, the last one is the layout on screen
-    private readonly List<Vector2Int> laidLinks = new List<Vector2Int>();
-    private readonly Dictionary<PlacedBuilding, int> buildingEnds = new Dictionary<PlacedBuilding, int>();
-    private readonly Dictionary<Harbor, int> harborRoots = new Dictionary<Harbor, int>();
-    private readonly Dictionary<int, List<int>> linked = new Dictionary<int, List<int>>();
-    private readonly Dictionary<int, float> routeCost = new Dictionary<int, float>();
-    private readonly Dictionary<int, int> routeFrom = new Dictionary<int, int>();
-    private readonly List<int> routeOpen = new List<int>();
-
-    // Goes up every time the paths are laid again, so routes worked out before can be dropped.
+    // Goes up every time the paths change, so routes worked out before can be dropped.
     public int Version { get; private set; }
 
-    public bool IsPath(Vector2Int cell)
+    public PathSettings Settings => settings;
+
+    // Pieces the player laid.
+    public IReadOnlyCollection<Vector2Int> Cells => cells;
+
+    // A piece lies here, laid by the player or a harbor's first one.
+    public bool IsPath(Vector2Int cell) => cells.Contains(cell) || rootOpen.ContainsKey(cell);
+
+    // The player may erase only what they laid.
+    public bool CanErase(Vector2Int cell) => cells.Contains(cell);
+
+    // Ground a new piece may go on: walkable, open, not under a building, ruin or jungle. True on a path too.
+    public bool CanLay(Vector2Int cell)
     {
         int index = IndexOf(cell);
-        return index >= 0 && coveredStamp[index] == generation;
+        if (index < 0 || !baseWalkable[index]) return false;
+        return ReferenceEquals(grid.GetOccupant(cell), null) && !grid.TryGetObstacle(cell, out _);
     }
+
+    public bool IsConnected(PlacedBuilding building) => building != null && buildingEntries.ContainsKey(building);
+
+    public bool IsBlocked(PlacedBuilding building) => blocked.Contains(building);
+
+    public TileBase TileFor(int mask) => connectTiles[mask & 15];
 
     private void Start()
     {
@@ -192,29 +138,27 @@ public class PathNetwork : MonoBehaviour
         yMin = bounds.yMin;
         width = bounds.size.x;
         height = bounds.size.y;
+        baseWalkable = new bool[width * height];
+        shore = new bool[width * height];
+        RebuildBase();
 
-        int cells = width * height;
-        baseWalkable = new bool[cells];
-        shore = new bool[cells];
-        occupied = new bool[cells];
-        occupiedStamp = new int[cells];
-        inNetworkStamp = new int[cells];
-        coveredStamp = new int[cells];
-        noBranchStamp = new int[cells];
-        links = new byte[cells];
-        drawn = new byte[cells];
-        for (int i = 0; i < cells; i++) drawn[i] = NotDrawn;
-        targetStamp = new int[cells];
-        approachAt = new int[cells];
-        cost = new int[cells * StatesPerCell];
-        previous = new int[cells * StatesPerCell];
-        searchStamp = new int[cells * StatesPerCell];
-        for (int i = 0; i < BucketCount; i++) buckets[i] = new List<int>(256);
+        foreach (string problem in settings.Validate())
+            Debug.LogWarning($"[PathNetwork] {problem}", settings);
+
+        // A landmark added in an update may now stand where a saved piece was, that piece is dropped.
+        BuildingManager manager = BuildingManager.Instance;
+        foreach (Vector2Int cell in manager.SavedPaths)
+        {
+            if (!CanLay(cell)) continue;
+            cells.Add(cell);
+            grid.SetPath(cell, true);
+        }
+        needsLegacyLayout = !manager.PathsLaid;
 
         pathLayer.ClearAllTiles();
         ready = true;
 
-        BuildingManager.Instance.Changed += OnLayoutChanged;
+        manager.Changed += OnLayoutChanged;
         if (IslandProgress.Instance != null) IslandProgress.Instance.Changed += OnIslandsChanged;
         if (HarborManager.Instance != null) HarborManager.Instance.Changed += OnLayoutChanged;
         enabled = true;
@@ -227,13 +171,13 @@ public class PathNetwork : MonoBehaviour
         if (HarborManager.Instance != null) HarborManager.Instance.Changed -= OnLayoutChanged;
     }
 
-    // Many changes in one frame end in a single rebuild in LateUpdate, then the component sleeps.
+    // Many changes in one frame end in a single refresh in LateUpdate, then the component sleeps.
     private void OnLayoutChanged() => enabled = true;
 
     private void OnIslandsChanged()
     {
         baseDirty = true;
-        forceRebuild = true;
+        forceRefresh = true;
         enabled = true;
     }
 
@@ -242,102 +186,196 @@ public class PathNetwork : MonoBehaviour
         enabled = false;
         if (!ready) return;
 
+        if (baseDirty) RebuildBase();
+        UpdateHarborRoots();
+        if (needsLegacyLayout && harborRoots.Count > 0) LayLegacyPaths();
+        if (needsDoorCheck && harborRoots.Count > 0) JoinMovedDoors();
+
         // Hiring or an upgrade also raise Changed, but leave every path where it was.
         int signature = LayoutSignature();
-        if (forceRebuild || signature != lastSignature)
+        if (forceRefresh || signature != lastSignature)
         {
             lastSignature = signature;
-            forceRebuild = false;
+            forceRefresh = false;
 
             float start = Time.realtimeSinceStartup;
-            using (RebuildMarker.Auto())
-                Rebuild();
+            using (RefreshMarker.Auto())
+                Refresh();
             if (logTimings)
-                Debug.Log($"[PathNetwork] {network.Count} path tiles, {targets.Count} buildings, {blocked.Count} blocked, {(Time.realtimeSinceStartup - start) * 1000f:0.00} ms");
+                Debug.Log($"[PathNetwork] {cells.Count} pieces, {reached.Count} joined, {blocked.Count} blocked, {(Time.realtimeSinceStartup - start) * 1000f:0.00} ms");
         }
         TintBlocked();
     }
 
-    private int LayoutSignature()
+    // Lays a piece on every cell that can take one, each hopping in after the one before. Returns how many are new.
+    public int Lay(IReadOnlyList<Vector2Int> route)
     {
-        unchecked
+        int added = 0;
+        foreach (Vector2Int cell in route)
         {
-            int hash = 17;
-            IReadOnlyList<PlacedBuilding> placed = BuildingManager.Instance.Placed;
-            for (int i = 0; i < placed.Count; i++)
+            if (IsPath(cell) || !CanLay(cell)) continue;
+            cells.Add(cell);
+            grid.SetPath(cell, true);
+            Hop(cell, added * settings.layStagger);
+            added++;
+        }
+        if (added > 0) PathsEdited();
+        return added;
+    }
+
+    // Takes away the player's pieces on these cells, each sinking into smoke. Returns how many went.
+    public int Erase(IReadOnlyList<Vector2Int> route)
+    {
+        int removed = 0;
+        foreach (Vector2Int cell in route)
+        {
+            if (!cells.Remove(cell)) continue;
+            hops.Remove(cell);
+            removed++;
+            // A harbor's first piece on the same cell stays, so nothing sinks there.
+            if (rootOpen.ContainsKey(cell)) continue;
+            PlayRemoval(cell);
+            grid.SetPath(cell, false);
+        }
+        if (removed > 0) PathsEdited();
+        return removed;
+    }
+
+    private void PathsEdited()
+    {
+        pathRevision++;
+        BuildingManager.Instance.WritePaths(cells);
+        enabled = true;
+    }
+
+    // Open sides of the piece on a cell as it is drawn, extra cells counting as path too, for previews.
+    public int MaskWith(Vector2Int cell, ICollection<Vector2Int> extra)
+    {
+        int mask = PathPlanner.Mask(cell, c => IsPath(c) || (extra != null && extra.Contains(c)));
+        if (rootOpen.TryGetValue(cell, out int root)) mask |= root;
+        if (entryOpen.TryGetValue(cell, out int entry)) mask |= entry;
+        return mask;
+    }
+
+    // The cheapest new path from the paths joined to a harbor to the building's door, over free ground.
+    // route holds only the cells to lay. False when the building is reached already (joined) or no way is short enough.
+    public bool TrySuggest(PlacedBuilding building, List<Vector2Int> route, out bool joined)
+    {
+        route.Clear();
+        joined = false;
+        if (!ready || building == null || building.Definition.IsDecoration) return false;
+
+        BuildingDefinition definition = building.Definition;
+        PathPlanner.EntryCells(building.Origin, definition.size, definition.doorSide, definition.doorOffset, entryBuffer);
+        foreach (Vector2Int entry in entryBuffer)
+        {
+            if (!reached.Contains(entry)) continue;
+            joined = true;
+            return false;
+        }
+        if (reached.Count == 0) return false;
+
+        var goals = new HashSet<Vector2Int>(entryBuffer);
+        if (!PathPlanner.FindRoute(reached, goals.Contains, SuggestionCost, settings.turnCost, settings.MaxRouteCost, walkBuffer))
+            return false;
+
+        foreach (Vector2Int cell in walkBuffer)
+            if (!IsPath(cell)) route.Add(cell);
+        return route.Count > 0;
+    }
+
+    // What laying a piece on a cell costs a suggested route, -1 where none may go. A loose piece costs
+    // the least, the route reuses it.
+    private int SuggestionCost(Vector2Int cell)
+    {
+        if (IsPath(cell)) return 1;
+        if (!CanLay(cell)) return -1;
+        return settings.stepCost + (shore[IndexOf(cell)] ? settings.shoreCost : 0);
+    }
+
+    // Saves from before hand-built paths: every building gets the cheapest path from the network so far,
+    // the nearest first, as the game laid them on its own. Laid once, then saved like any other.
+    private void LayLegacyPaths()
+    {
+        needsLegacyLayout = false;
+        var waiting = new List<PlacedBuilding>();
+        foreach (PlacedBuilding building in BuildingManager.Instance.Placed)
+            if (building != null && !building.Definition.IsDecoration) waiting.Add(building);
+
+        var goals = new Dictionary<Vector2Int, PlacedBuilding>();
+        var route = new List<Vector2Int>();
+        int laid = 0;
+        while (waiting.Count > 0)
+        {
+            PathPlanner.Reachable(rootOpen.Keys, IsPath, reached);
+            goals.Clear();
+            for (int i = waiting.Count - 1; i >= 0; i--)
             {
-                PlacedBuilding building = placed[i];
-                hash = hash * 31 + building.Origin.x;
-                hash = hash * 31 + building.Origin.y;
-                hash = hash * 31 + building.Definition.size.x;
-                hash = hash * 31 + building.Definition.size.y;
-                hash = hash * 31 + (building.Definition.IsDecoration ? 1 : 2);
+                BuildingDefinition definition = waiting[i].Definition;
+                PathPlanner.EntryCells(waiting[i].Origin, definition.size, definition.doorSide, definition.doorOffset, entryBuffer);
+                bool joined = false;
+                foreach (Vector2Int entry in entryBuffer)
+                {
+                    if (reached.Contains(entry)) joined = true;
+                    else goals[entry] = waiting[i];
+                }
+                if (joined) waiting.RemoveAt(i);
             }
-            hash = hash * 31 + grid.ObstacleCellCount;
-            if (HarborManager.Instance != null) hash = hash * 31 + HarborManager.Instance.Harbors.Count;
-            return hash;
+            if (waiting.Count == 0 || goals.Count == 0) break;
+
+            // Old saves keep their buildings however far they are, so there is no length limit here.
+            if (!PathPlanner.FindRoute(reached, goals.ContainsKey, SuggestionCost, settings.turnCost, int.MaxValue / 2, route)) break;
+
+            PlacedBuilding target = goals[route[route.Count - 1]];
+            foreach (Vector2Int cell in route)
+            {
+                if (IsPath(cell)) continue;
+                cells.Add(cell);
+                grid.SetPath(cell, true);
+                laid++;
+            }
+            waiting.Remove(target);
         }
+
+        BuildingManager.Instance.WritePaths(cells);
+        pathRevision++;
+        Debug.Log($"[PathNetwork] Save had no paths, laid {laid} pieces for the buildings on it.");
     }
 
-    private void Rebuild()
+    // Once per load: a door moved by an update to its building's data may now be a cell beside the path
+    // that used to reach it. That one piece is laid, so the building stays reached.
+    private void JoinMovedDoors()
     {
-        if (baseDirty) RebuildBase();
+        needsDoorCheck = false;
+        PathPlanner.Reachable(rootOpen.Keys, IsPath, reached);
 
-        // Each alignment is laid out in full, the best is laid again last so its state stays.
-        // Best reaches the most buildings, then ends nearest their doors, then has the least path.
-        int best = 0, bestConnected = -1, bestRank = int.MaxValue, bestSize = int.MaxValue;
-        for (int alignment = 0; alignment < Alignments; alignment++)
+        int laid = 0;
+        foreach (PlacedBuilding building in BuildingManager.Instance.Placed)
         {
-            int connected = Lay(alignment);
-            bool better = connected != bestConnected ? connected > bestConnected
-                : rankSum != bestRank ? rankSum < bestRank
-                : network.Count < bestSize;
-            if (!better) continue;
-            best = alignment;
-            bestConnected = connected;
-            bestRank = rankSum;
-            bestSize = network.Count;
-        }
-        if (best != Alignments - 1) Lay(best);
+            if (building == null || building.Definition.doorSide == DoorSide.None) continue;
+            BuildingDefinition definition = building.Definition;
+            PathPlanner.EntryCells(building.Origin, definition.size, definition.doorSide, definition.doorOffset, entryBuffer);
+            Vector2Int door = entryBuffer[0];
+            if (reached.Contains(door) || !CanLay(door)) continue;
 
-        LinkRoutes();
-        Draw();
-        UpdateBlocked();
+            foreach (Vector2Int step in PathPlanner.Directions)
+            {
+                if (!reached.Contains(door + step)) continue;
+                cells.Add(door);
+                grid.SetPath(door, true);
+                reached.Add(door);
+                laid++;
+                break;
+            }
+        }
+        if (laid == 0) return;
+
+        BuildingManager.Instance.WritePaths(cells);
+        pathRevision++;
+        Debug.Log($"[PathNetwork] Joined {laid} moved doors to the paths beside them.");
     }
 
-    // Lays every path for one alignment. Returns how many buildings it reached.
-    private int Lay(int alignment)
-    {
-        generation++;
-        network.Clear();
-        sources.Clear();
-        rankSum = 0;
-        laidLinks.Clear();
-        buildingEnds.Clear();
-        harborRoots.Clear();
-
-        AddHarborRoots(alignment);
-        CollectTargets();
-
-        int remaining = 0;
-        for (int i = 0; i < targets.Count; i++)
-            if (targets[i].approachCount > 0) remaining++;
-
-        // What is left when the search runs dry has its door blocked or no way to a harbor.
-        int connected = 0;
-        while (remaining > 0)
-        {
-            int reached = Search();
-            if (reached < 0) break;
-            Connect(reached);
-            connected++;
-            remaining--;
-            MarkTargets();
-        }
-        return connected;
-    }
-
-    // Ground, landmarks and locks. Scanned on load and when an island opens, jungle and buildings are read lazily.
+    // Ground, landmarks and locks. Scanned on load and when an island opens, buildings and jungle are read live.
     private void RebuildBase()
     {
         baseDirty = false;
@@ -363,9 +401,6 @@ public class PathNetwork : MonoBehaviour
         return false;
     }
 
-    private int BlockCost(int block) =>
-        shore[block] || shore[block + 1] || shore[block + width] || shore[block + width + 1] ? ShoreCost : 0;
-
     private int IndexOf(Vector2Int cell)
     {
         int x = cell.x - xMin;
@@ -374,101 +409,155 @@ public class PathNetwork : MonoBehaviour
         return x + y * width;
     }
 
-    private Vector2Int CellOf(int index) => new Vector2Int(index % width + xMin, index / width + yMin);
-
-    private bool IsWalkable(int index)
+    private int LayoutSignature()
     {
-        if (!baseWalkable[index]) return false;
-        if (occupiedStamp[index] != generation)
+        unchecked
         {
-            occupiedStamp[index] = generation;
-            Vector2Int cell = CellOf(index);
-            occupied[index] = !ReferenceEquals(grid.GetOccupant(cell), null) || grid.TryGetObstacle(cell, out _);
+            int hash = 17;
+            IReadOnlyList<PlacedBuilding> placed = BuildingManager.Instance.Placed;
+            for (int i = 0; i < placed.Count; i++)
+            {
+                PlacedBuilding building = placed[i];
+                hash = hash * 31 + building.Origin.x;
+                hash = hash * 31 + building.Origin.y;
+                hash = hash * 31 + building.Definition.size.x;
+                hash = hash * 31 + building.Definition.size.y;
+                hash = hash * 31 + (building.Definition.IsDecoration ? 1 : 2);
+            }
+            hash = hash * 31 + grid.ObstacleCellCount;
+            hash = hash * 31 + pathRevision;
+            foreach (Vector2Int root in rootOpen.Keys) hash = hash * 31 + root.GetHashCode();
+            return hash;
         }
-        return !occupied[index];
     }
 
-    // Block index of the 2x2 cells starting at this one, -1 when any of them is taken.
-    private int FreeBlock(Vector2Int cell)
-    {
-        int index = IndexOf(cell);
-        if (index < 0 || cell.x - xMin + 1 >= width || cell.y - yMin + 1 >= height) return -1;
-        return IsWalkable(index) && IsWalkable(index + 1) && IsWalkable(index + width) && IsWalkable(index + width + 1)
-            ? index
-            : -1;
-    }
-
-    private void AddToNetwork(int block, bool isSource)
-    {
-        if (inNetworkStamp[block] == generation) return;
-        inNetworkStamp[block] = generation;
-        links[block] = 0;
-        network.Add(block);
-        if (isSource) sources.Add(block);
-
-        coveredStamp[block] = generation;
-        coveredStamp[block + 1] = generation;
-        coveredStamp[block + width] = generation;
-        coveredStamp[block + width + 1] = generation;
-    }
-
-    // Each harbor's path starts where its pier meets the land, in line with the pier and open towards it.
-    // alignment 1 moves that first block a cell further along the pier.
-    private void AddHarborRoots(int alignment)
+    // A harbor keeps its first piece as long as the cell stays open, so the player's paths stay joined to it.
+    private void UpdateHarborRoots()
     {
         if (HarborManager.Instance == null) return;
 
+        bool changed = false;
+        var stale = new List<Harbor>();
+        foreach (KeyValuePair<Harbor, Vector2Int> root in harborRoots)
+            if (root.Key == null || !CanLay(root.Value)) stale.Add(root.Key);
+        foreach (Harbor harbor in stale)
+        {
+            RemoveRoot(harborRoots[harbor]);
+            harborRoots.Remove(harbor);
+            piers.Remove(harbor);
+            changed = true;
+        }
+
         foreach (Harbor harbor in HarborManager.Instance.Harbors)
         {
-            if (harbor == null) continue;
-            if (TryPierEnd(harbor, alignment, out int block, out int towardsPier))
-            {
-                AddToNetwork(block, true);
-                links[block] |= (byte)(1 << towardsPier);
-                harborRoots[harbor] = block;
-            }
-            else
-                AddNearestRoot(harbor, alignment);
+            if (harbor == null || harborRoots.ContainsKey(harbor)) continue;
+            bool alongPier = TryPierEnd(harbor, out Vector2Int cell, out int towardsPier);
+            if (!alongPier && !TryNearestCell(harbor, out cell, out towardsPier))
+                continue;
+            harborRoots[harbor] = cell;
+            if (alongPier) piers[harbor] = PierLine(harbor, cell);
+            else piers.Remove(harbor);
+            rootOpen[cell] = 1 << towardsPier;
+            grid.SetPath(cell, true);
+            changed = true;
         }
+        if (changed) pathRevision++;
     }
 
-    // The pier lies along the grid's x axis, a mirrored one along y. The first block sits on the
-    // pier's end, half under it, so the path comes out from beneath the planks. Of the two ends,
-    // the one with land closer wins.
-    private bool TryPierEnd(Harbor harbor, int alignment, out int block, out int towardsPier)
+    private void RemoveRoot(Vector2Int cell)
     {
-        block = -1;
+        rootOpen.Remove(cell);
+        if (!cells.Contains(cell)) grid.SetPath(cell, false);
+    }
+
+    // The pier lies along the grid's x axis, a mirrored one along y. The first piece lies just past the pier's end
+    // in line with it, or further out over water. Of the two ends, the one with land closer wins.
+    private bool TryPierEnd(Harbor harbor, out Vector2Int cell, out int towardsPier)
+    {
+        cell = default;
         towardsPier = 0;
         Vector2 middle = FractionalCell(harbor.Center);
         int axis = harbor.Mirrored ? 1 : 0;
         int across = 1 - axis;
         float halfLength = HarborManager.Instance.Definition.size.x * .5f;
-
-        // The block is two cells wide, so it is centred across the pier.
-        int acrossStart = Mathf.RoundToInt(middle[across] - .5f);
-        int along = alignment & 1;
+        int acrossCell = Mathf.RoundToInt(middle[across]);
 
         int bestStep = int.MaxValue;
         for (int sign = 1; sign >= -1; sign -= 2)
         {
-            // Block centred on the end: its two cells are at start and start + 1.
-            int first = Mathf.RoundToInt(middle[axis] + sign * halfLength - .5f) + sign * along;
-            for (int step = 0; step <= harborReach && step < bestStep; step++)
+            // Cell centres are whole numbers, the first one past the end is half a cell out.
+            int first = Mathf.RoundToInt(middle[axis] + sign * (halfLength + .5f));
+            for (int step = 0; step <= settings.harborReach && step < bestStep; step++)
             {
-                var cell = Vector2Int.zero;
-                cell[axis] = first + sign * step;
-                cell[across] = acrossStart;
-                int found = FreeBlock(cell);
-                if (found < 0) continue;
+                var candidate = Vector2Int.zero;
+                candidate[axis] = first + sign * step;
+                candidate[across] = acrossCell;
+                if (!CanLay(candidate)) continue;
 
                 bestStep = step;
-                block = found;
+                cell = candidate;
                 // Directions: 0 +x, 1 +y, 2 -x, 3 -y. Back towards the pier is against sign.
                 towardsPier = sign > 0 ? axis + 2 : axis;
                 break;
             }
         }
-        return block >= 0;
+        return bestStep != int.MaxValue;
+    }
+
+    // Both ends of the pier on its middle line, the last plank before the water and the first one off the land.
+    // The first piece can sit off that line, so guests walk the planks rather than along the rail.
+    private (Vector3 sea, Vector3 land) PierLine(Harbor harbor, Vector2Int root)
+    {
+        Vector2 middle = FractionalCell(harbor.Center);
+        int axis = harbor.Mirrored ? 1 : 0;
+        float inset = Mathf.Max(0f, HarborManager.Instance.Definition.size.x * .5f - .5f);
+        float sign = root[axis] > middle[axis] ? 1f : -1f;
+        Vector2 sea = middle, land = middle;
+        sea[axis] = middle[axis] - sign * inset;
+        land[axis] = middle[axis] + sign * inset;
+        return (CellPointToWorld(sea), CellPointToWorld(land));
+    }
+
+    // Fallback for odd harbor art: the open cell nearest its middle.
+    private bool TryNearestCell(Harbor harbor, out Vector2Int cell, out int towardsPier)
+    {
+        Vector3 pier = harbor.Center;
+        Vector2Int center = grid.WorldToCell(pier);
+        cell = default;
+        towardsPier = 0;
+        float bestDistance = float.MaxValue;
+        int reach = settings.harborReach;
+        for (int dy = -reach; dy <= reach; dy++)
+        {
+            for (int dx = -reach; dx <= reach; dx++)
+            {
+                var candidate = new Vector2Int(center.x + dx, center.y + dy);
+                if (!CanLay(candidate)) continue;
+                float distance = (grid.CellToWorld(candidate) - pier).sqrMagnitude;
+                if (distance >= bestDistance) continue;
+                bestDistance = distance;
+                cell = candidate;
+            }
+        }
+        if (bestDistance == float.MaxValue) return false;
+        towardsPier = DirectionTowards(cell, pier);
+        return true;
+    }
+
+    private int DirectionTowards(Vector2Int cell, Vector3 world)
+    {
+        Vector2 offset = world - grid.CellToWorld(cell);
+        int best = 0;
+        float bestDot = float.MinValue;
+        for (int d = 0; d < PathPlanner.Directions.Length; d++)
+        {
+            Vector2 step = grid.CellToWorld(cell + PathPlanner.Directions[d]) - grid.CellToWorld(cell);
+            float dot = Vector2.Dot(offset, step.normalized);
+            if (dot <= bestDot) continue;
+            bestDot = dot;
+            best = d;
+        }
+        return best;
     }
 
     // Cell coordinates of a world point, whole numbers at cell centres.
@@ -482,384 +571,133 @@ public class PathNetwork : MonoBehaviour
         return new Vector2((p.x * ey.y - p.y * ey.x) / det, (ex.x * p.y - ex.y * p.x) / det);
     }
 
-    // Fallback for odd harbor art: the free block nearest its middle, moved by the alignment when free.
-    private void AddNearestRoot(Harbor harbor, int alignment)
+    // World point of fractional cell coordinates, the inverse of FractionalCell.
+    private Vector3 CellPointToWorld(Vector2 cell)
     {
-        Vector3 pier = harbor.Center;
-        Vector2Int center = grid.WorldToCell(pier);
-        int best = -1;
-        float bestDistance = float.MaxValue;
-        for (int dy = -harborReach; dy <= harborReach; dy++)
+        Vector2 origin = grid.CellToWorld(Vector2Int.zero);
+        Vector2 ex = (Vector2)grid.CellToWorld(Vector2Int.right) - origin;
+        Vector2 ey = (Vector2)grid.CellToWorld(Vector2Int.up) - origin;
+        return origin + ex * cell.x + ey * cell.y;
+    }
+
+    // Which pieces a harbor reaches, which buildings they lead to, and what is drawn.
+    private void Refresh()
+    {
+        PathPlanner.Reachable(rootOpen.Keys, IsPath, reached);
+
+        buildingEntries.Clear();
+        entryOpen.Clear();
+        nowBlocked.Clear();
+        doorCovered.Clear();
+        foreach (PlacedBuilding building in BuildingManager.Instance.Placed)
         {
-            for (int dx = -harborReach; dx <= harborReach; dx++)
+            if (building == null || building.Definition.IsDecoration) continue;
+            BuildingDefinition definition = building.Definition;
+            PathPlanner.EntryCells(building.Origin, definition.size, definition.doorSide, definition.doorOffset, entryBuffer);
+
+            bool open = false;
+            foreach (Vector2Int entry in entryBuffer)
             {
-                var cell = new Vector2Int(center.x + dx, center.y + dy);
-                int block = FreeBlock(cell);
-                if (block < 0) continue;
-                float distance = (BlockCenter(cell) - pier).sqrMagnitude;
-                if (distance < bestDistance)
+                if (IsPath(entry) || CanLay(entry)) open = true;
+                if (!reached.Contains(entry)) continue;
+
+                buildingEntries[building] = entry;
+                // A door gets a stub into it, a path merely passing a doorless building stays straight.
+                if (definition.doorSide != DoorSide.None)
                 {
-                    bestDistance = distance;
-                    best = block;
+                    int outward = PathPlanner.OutwardOf(building.Origin, definition.size, entry);
+                    entryOpen.TryGetValue(entry, out int mask);
+                    entryOpen[entry] = mask | 1 << PathPlanner.Opposite(outward);
                 }
-            }
-        }
-        if (best < 0) return;
-
-        int moved = FreeBlock(CellOf(best) + new Vector2Int(alignment & 1, 0));
-        if (moved >= 0) best = moved;
-        AddToNetwork(best, true);
-        links[best] |= (byte)(1 << DirectionTowards(CellOf(best), pier));
-        harborRoots[harbor] = best;
-    }
-
-    private Vector3 BlockCenter(Vector2Int cell) => (grid.CellToWorld(cell) + grid.CellToWorld(cell + Vector2Int.one)) * .5f;
-
-    private int DirectionTowards(Vector2Int block, Vector3 world)
-    {
-        Vector3 from = BlockCenter(block);
-        Vector2 offset = world - from;
-        int best = 0;
-        float bestDot = float.MinValue;
-        for (int d = 0; d < Directions.Length; d++)
-        {
-            float dot = Vector2.Dot(offset, (Vector2)(grid.CellToWorld(block + Directions[d]) - grid.CellToWorld(block)).normalized);
-            if (dot > bestDot)
-            {
-                bestDot = dot;
-                best = d;
-            }
-        }
-        return best;
-    }
-
-    // Every building guests go to, with the blocks a path may reach it from.
-    private void CollectTargets()
-    {
-        targets.Clear();
-        approaches.Clear();
-        IReadOnlyList<PlacedBuilding> placed = BuildingManager.Instance.Placed;
-        for (int i = 0; i < placed.Count; i++)
-        {
-            PlacedBuilding building = placed[i];
-            if (building.Definition.IsDecoration) continue;
-
-            int start = approaches.Count;
-            if (building.Definition.doorSide != DoorSide.None)
-                AddDoorApproaches(building);
-            else
-                AddSideApproaches(building);
-            targets.Add(new Target { building = building, approachStart = start, approachCount = approaches.Count - start });
-        }
-        MarkTargets();
-    }
-
-    // Without a door any block touching a side will do. Blocks lying wholly along the side come
-    // first, ones sticking a cell past a corner after.
-    private void AddSideApproaches(PlacedBuilding building)
-    {
-        Vector2Int origin = building.Origin;
-        Vector2Int size = building.Definition.size;
-        for (int outward = 0; outward < Directions.Length; outward++)
-        {
-            bool alongY = outward == 0 || outward == 2;
-            int sideLength = alongY ? size.y : size.x;
-            for (int k = -1; k <= sideLength - Width + 1; k++)
-            {
-                int rank = k < 0 || k > sideLength - Width ? 2 : 0;
-                AddEndAt(building, SideBlock(origin, size, outward, k), outward, rank);
-            }
-        }
-    }
-
-    // The path ends on the door. Only when the door spot is taken does it end a cell aside.
-    private void AddDoorApproaches(PlacedBuilding building)
-    {
-        BuildingDefinition definition = building.Definition;
-        int outward = (int)definition.doorSide - 1;
-        bool alongY = outward == 0 || outward == 2;
-        int sideLength = alongY ? definition.size.y : definition.size.x;
-        int k = Mathf.Clamp(definition.doorOffset, 0, Mathf.Max(0, sideLength - Width));
-        Vector2Int door = SideBlock(building.Origin, definition.size, outward, k);
-        Vector2Int aside = alongY ? Vector2Int.up : Vector2Int.right;
-
-        AddEndAt(building, door, outward, 0);
-        AddEndAt(building, door + aside, outward, 2);
-        AddEndAt(building, door - aside, outward, 2);
-    }
-
-    // The block touching side outward of the footprint, k cells from that side's lower end.
-    private static Vector2Int SideBlock(Vector2Int origin, Vector2Int size, int outward, int k)
-    {
-        switch (outward)
-        {
-            case 0: return new Vector2Int(origin.x + size.x, origin.y + k);
-            case 1: return new Vector2Int(origin.x + k, origin.y + size.y);
-            case 2: return new Vector2Int(origin.x - Width, origin.y + k);
-            default: return new Vector2Int(origin.x + k, origin.y - Width);
-        }
-    }
-
-    // A block touching the building on side outward, opening into it.
-    private void AddEndAt(PlacedBuilding building, Vector2Int cell, int outward, int rank)
-    {
-        int block = FreeBlock(cell);
-        if (block >= 0) approaches.Add(new Approach { block = block, direction = (outward + 2) % 4, rank = rank });
-    }
-
-    // A new stamp drops the marks of buildings connected since, without clearing the array.
-    private void MarkTargets()
-    {
-        currentTargetStamp++;
-        for (int t = 0; t < targets.Count; t++)
-        {
-            Target target = targets[t];
-            if (target.connected) continue;
-            for (int a = 0; a < target.approachCount; a++)
-            {
-                int index = target.approachStart + a;
-                int block = approaches[index].block;
-
-                // The spot nearest the door wins where approaches share a block.
-                if (targetStamp[block] == currentTargetStamp &&
-                    approaches[approachAt[block]].rank <= approaches[index].rank) continue;
-                targetStamp[block] = currentTargetStamp;
-                approachAt[block] = index;
-            }
-        }
-    }
-
-    private int TargetOf(int approach)
-    {
-        for (int t = 0; t < targets.Count; t++)
-        {
-            Target target = targets[t];
-            if (approach >= target.approachStart && approach < target.approachStart + target.approachCount) return t;
-        }
-        return -1;
-    }
-
-    // Cheapest way from the paths so far to the nearest building still waiting, bucket queued Dijkstra
-    // over blocks two cells apart. Returns the search state that reached it, or -1 when nothing more can be reached.
-    private int Search()
-    {
-        searchGeneration++;
-        for (int i = 0; i < BucketCount; i++) buckets[i].Clear();
-        int queued = 0;
-
-        for (int i = 0; i < sources.Count; i++)
-        {
-            if (noBranchStamp[sources[i]] == generation) continue;
-            int state = sources[i] * StatesPerCell + NoDirection;
-            searchStamp[state] = searchGeneration;
-            cost[state] = 0;
-            previous[state] = -1;
-            buckets[0].Add(state);
-            queued++;
-        }
-
-        int current = 0;
-        while (queued > 0)
-        {
-            List<int> bucket = buckets[current % BucketCount];
-            if (bucket.Count == 0)
-            {
-                current++;
-                continue;
+                break;
             }
 
-            int state = bucket[bucket.Count - 1];
-            bucket.RemoveAt(bucket.Count - 1);
-            queued--;
-            if (cost[state] != current) continue;
-
-            int block = state / StatesPerCell;
-            if (targetStamp[block] == currentTargetStamp) return state;
-
-            int entered = state % StatesPerCell;
-            bool afterHalf = entered >= HalfStepState;
-            int direction = afterHalf ? entered - HalfStepState : entered;
-            Vector2Int cell = CellOf(block);
-            for (int d = 0; d < Directions.Length; d++)
-            {
-                // Right after a one-cell step only a whole step straight on is allowed, so the
-                // overlapping piece is always a straight one and its edges stay on the strip's edges.
-                if (afterHalf && d != direction) continue;
-                int turn = direction != NoDirection && direction != d ? TurnCost : 0;
-                Relax(state, current, FreeBlock(cell + Directions[d] * Width), d, StepCost + turn, ref queued);
-
-                if (!afterHalf)
-                    Relax(state, current, FreeBlock(cell + Directions[d]), HalfStepState + d, HalfStepCost + turn, ref queued);
-            }
-        }
-        return -1;
-    }
-
-    private void Relax(int from, int current, int next, int entered, int stepCost, ref int queued)
-    {
-        // Paths laid already are branched from, never run over or half covered.
-        // A door spot right beside a path is still taken, rather than leaving the building cut off.
-        if (next < 0 || (IsCovered(next) && targetStamp[next] != currentTargetStamp)) return;
-
-        int nextCost = current + stepCost + BlockCost(next);
-        if (targetStamp[next] == currentTargetStamp) nextCost += RankCost * Mathf.Min(MaxRank, approaches[approachAt[next]].rank);
-        int nextState = next * StatesPerCell + entered;
-        if (searchStamp[nextState] == searchGeneration && cost[nextState] <= nextCost) return;
-
-        searchStamp[nextState] = searchGeneration;
-        cost[nextState] = nextCost;
-        previous[nextState] = from;
-        buckets[nextCost % BucketCount].Add(nextState);
-        queued++;
-    }
-
-    private bool IsCovered(int block) =>
-        coveredStamp[block] == generation || coveredStamp[block + 1] == generation ||
-        coveredStamp[block + width] == generation || coveredStamp[block + width + 1] == generation;
-
-    private static int DirectionOf(int state)
-    {
-        int entered = state % StatesPerCell;
-        return entered >= HalfStepState ? entered - HalfStepState : entered;
-    }
-
-    // Lays the found route as path and opens its end towards the building.
-    private void Connect(int reachedState)
-    {
-        int end = reachedState / StatesPerCell;
-        int approach = approachAt[end];
-        AddToNetwork(end, true);
-        links[end] |= (byte)(1 << approaches[approach].direction);
-        rankSum += approaches[approach].rank;
-
-        int state = reachedState;
-        while (previous[state] >= 0)
-        {
-            int from = previous[state] / StatesPerCell;
-            int to = state / StatesPerCell;
-            int direction = DirectionOf(state);
-
-            // The two blocks of a one-cell step overlap, a branch from either would cover the strip.
-            if (state % StatesPerCell >= HalfStepState)
-            {
-                noBranchStamp[from] = generation;
-                noBranchStamp[to] = generation;
-            }
-            AddToNetwork(from, true);
-            AddToNetwork(to, true);
-            laidLinks.Add(new Vector2Int(from, to));
-            links[from] |= (byte)(1 << direction);
-            links[to] |= (byte)(1 << ((direction + 2) % 4));
-            state = previous[state];
+            if (buildingEntries.ContainsKey(building)) continue;
+            nowBlocked.Add(building);
+            if (!open) doorCovered.Add(building);
         }
 
-        int target = TargetOf(approach);
-        buildingEnds[targets[target].building] = end;
-        MarkConnected(target);
-    }
-
-    // Joins the blocks of the laid paths both ways, for routes.
-    private void LinkRoutes()
-    {
-        foreach (List<int> next in linked.Values) next.Clear();
-        foreach (Vector2Int link in laidLinks)
-        {
-            Link(link.x, link.y);
-            Link(link.y, link.x);
-        }
         Version++;
+        Draw();
+        UpdateBlocked();
     }
 
-    private void Link(int from, int to)
-    {
-        if (!linked.TryGetValue(from, out List<int> next)) linked[from] = next = new List<int>();
-        if (!next.Contains(to)) next.Add(to);
-    }
-
-    // The way a guest walks between two places along the paths, each a building (from the block at its door)
-    // or a harbor (from its pier). Fills points from start to end. False when no path joins them,
+    // The way a guest walks between two places along the paths, each a building (from the piece at its door)
+    // or a harbor (from its first piece). Fills points from start to end. False when no path joins them,
     // the points are then just the two places, for a straight walk.
+    // A walk from or to a harbor also crosses its pier, from or to the boat at its sea end.
     public bool TryGetRoute(Object from, Object to, List<Vector3> points)
     {
         points.Clear();
-        Vector3 start = PlaceOf(from, out int startBlock);
-        Vector3 end = PlaceOf(to, out int endBlock);
+        bool startOnPath = TryPlaceOf(from, out Vector3 start, out Vector2Int startCell);
+        bool endOnPath = TryPlaceOf(to, out Vector3 end, out Vector2Int endCell);
+        if (TryPierOf(from, out var pierFrom))
+        {
+            points.Add(pierFrom.sea);
+            points.Add(pierFrom.land);
+        }
         points.Add(start);
 
-        if (!ready || startBlock < 0 || endBlock < 0 || !FindRoute(startBlock, endBlock))
+        bool onPaths = ready && startOnPath && endOnPath && PathPlanner.FindWalk(startCell, endCell, reached.Contains, walkBuffer);
+        if (onPaths)
         {
-            points.Add(end);
-            return false;
+            // Only the corners, straight runs need no points between them.
+            for (int i = 1; i < walkBuffer.Count - 1; i++)
+            {
+                if (walkBuffer[i] - walkBuffer[i - 1] == walkBuffer[i + 1] - walkBuffer[i]) continue;
+                points.Add(grid.CellToWorld(walkBuffer[i]));
+            }
         }
-
-        // Back from the end, then turned around.
-        int first = points.Count;
-        for (int block = endBlock; ; block = routeFrom[block])
-        {
-            points.Add(BlockCenter(CellOf(block)));
-            if (block == startBlock) break;
-        }
-        points.Reverse(first, points.Count - first);
         points.Add(end);
+        if (from != to && TryPierOf(to, out var pierTo))
+        {
+            points.Add(pierTo.land);
+            points.Add(pierTo.sea);
+        }
         DropRepeats(points);
-        return true;
+        return onPaths;
     }
 
-    // Where a place stands for walking and the path block it is reached from, -1 when none reaches it.
-    private Vector3 PlaceOf(Object place, out int block)
+    // The pier guests walk at this harbor, from where they get on and off the boat to where it meets the land.
+    // False when its pier is not walked.
+    public bool TryGetPier(Harbor harbor, out Vector3 seaEnd, out Vector3 landEnd)
     {
-        block = -1;
-        if (place is Harbor harbor)
+        bool walked = TryPierOf(harbor, out var pier);
+        seaEnd = pier.sea;
+        landEnd = pier.land;
+        return walked;
+    }
+
+    private bool TryPierOf(Object place, out (Vector3 sea, Vector3 land) pier)
+    {
+        pier = default;
+        return place is Harbor harbor && harbor != null && piers.TryGetValue(harbor, out pier);
+    }
+
+    // Where a place stands for walking and the piece it is reached from. False when no path reaches it.
+    private bool TryPlaceOf(Object place, out Vector3 position, out Vector2Int cell)
+    {
+        cell = default;
+        position = Vector3.zero;
+        if (place is Harbor harbor && harbor != null)
         {
-            // Guests step on land where the pier meets the path, they do not walk the pier itself.
-            if (harbor != null && harborRoots.TryGetValue(harbor, out int root))
+            // The pier's land end, where it meets the paths. The pier itself is walked on top, see TryGetRoute.
+            if (harborRoots.TryGetValue(harbor, out cell))
             {
-                block = root;
-                return BlockCenter(CellOf(root));
+                position = grid.CellToWorld(cell);
+                return true;
             }
-            return harbor != null ? harbor.Center : Vector3.zero;
+            position = harbor.Center;
+            return false;
         }
         if (place is PlacedBuilding building && building != null)
         {
-            if (buildingEnds.TryGetValue(building, out int end))
+            if (buildingEntries.TryGetValue(building, out cell))
             {
-                block = end;
-                return BlockCenter(CellOf(end));
+                position = grid.CellToWorld(cell);
+                return true;
             }
-            return grid.FootprintCenter(building.Origin, building.Definition.size);
-        }
-        return Vector3.zero;
-    }
-
-    // Shortest way over the laid blocks, Dijkstra with a plain list: the network is small and routes are cached.
-    private bool FindRoute(int start, int goal)
-    {
-        routeCost.Clear();
-        routeFrom.Clear();
-        routeOpen.Clear();
-        routeCost[start] = 0f;
-        routeFrom[start] = start;
-        routeOpen.Add(start);
-
-        while (routeOpen.Count > 0)
-        {
-            int bestIndex = 0;
-            for (int i = 1; i < routeOpen.Count; i++)
-                if (routeCost[routeOpen[i]] < routeCost[routeOpen[bestIndex]]) bestIndex = i;
-            int block = routeOpen[bestIndex];
-            routeOpen.RemoveAt(bestIndex);
-            if (block == goal) return true;
-            if (!linked.TryGetValue(block, out List<int> next)) continue;
-
-            Vector3 here = BlockCenter(CellOf(block));
-            foreach (int other in next)
-            {
-                float cost = routeCost[block] + Vector3.Distance(here, BlockCenter(CellOf(other)));
-                if (routeCost.TryGetValue(other, out float known) && known <= cost) continue;
-                if (!routeCost.ContainsKey(other)) routeOpen.Add(other);
-                routeCost[other] = cost;
-                routeFrom[other] = block;
-            }
+            position = grid.FootprintCenter(building.Origin, building.Definition.size);
         }
         return false;
     }
@@ -870,34 +708,54 @@ public class PathNetwork : MonoBehaviour
             if ((points[i] - points[i - 1]).sqrMagnitude < 1e-6f) points.RemoveAt(i);
     }
 
-    // Buildings left without a path this rebuild. Those that got one back lose the tint.
-    private void UpdateBlocked()
+    // Only cells whose tile changed are touched, the tilemap rebuilds just those chunks.
+    private void Draw()
     {
-        nowBlocked.Clear();
-        doorCovered.Clear();
-        for (int t = 0; t < targets.Count; t++)
+        wanted.Clear();
+        foreach (Vector2Int cell in cells) wanted[cell] = MaskWith(cell, null);
+        foreach (Vector2Int cell in rootOpen.Keys) wanted[cell] = MaskWith(cell, null);
+
+        cellBuffer.Clear();
+        foreach (KeyValuePair<Vector2Int, int> tile in drawn)
+            if (!wanted.ContainsKey(tile.Key)) cellBuffer.Add(tile.Key);
+        foreach (Vector2Int cell in cellBuffer)
         {
-            if (targets[t].connected) continue;
-            nowBlocked.Add(targets[t].building);
-            if (targets[t].approachCount == 0) doorCovered.Add(targets[t].building);
+            drawn.Remove(cell);
+            pathLayer.SetTile((Vector3Int)cell, null);
         }
 
+        foreach (KeyValuePair<Vector2Int, int> tile in wanted)
+        {
+            if (drawn.TryGetValue(tile.Key, out int mask) && mask == tile.Value) continue;
+            drawn[tile.Key] = tile.Value;
+            pathLayer.SetTile((Vector3Int)tile.Key, connectTiles[tile.Value]);
+            if (hops.ContainsKey(tile.Key)) ApplyHop(tile.Key);
+        }
+    }
+
+    // Buildings left without a path. Those that got one back lose the tint. A notice goes out when a reached
+    // building gets cut off and, on load, for every one already cut off. A new building without a path gets
+    // none, it is offered a route instead.
+    private void UpdateBlocked()
+    {
         foreach (PlacedBuilding building in blocked)
             if (building != null && !nowBlocked.Contains(building)) Restore(building);
 
-        // Said once, when a building gets cut off, and for those already cut off on load.
         if (errorNotices != null)
         {
             foreach (PlacedBuilding building in nowBlocked)
             {
-                if (blocked.Contains(building)) continue;
+                if (blocked.Contains(building) || (!firstRefresh && !connectedBefore.Contains(building))) continue;
                 string text = doorCovered.Contains(building) ? doorBlockedText : noRouteText;
                 errorNotices.Show(string.Format(text, building.Definition.displayName));
             }
         }
+        firstRefresh = false;
 
         blocked.Clear();
         blocked.UnionWith(nowBlocked);
+        connectedBefore.Clear();
+        connectedBefore.UnionWith(buildingEntries.Keys);
 
         // Renderers of demolished buildings or replaced art are dropped.
         spriteBuffer.Clear();
@@ -933,37 +791,58 @@ public class PathNetwork : MonoBehaviour
         }
     }
 
-    public bool IsBlocked(PlacedBuilding building) => blocked.Contains(building);
-
-
-    private void MarkConnected(int t)
+    // A copy of the piece's art takes its place and sinks into the smoke, the tile itself goes at once.
+    private void PlayRemoval(Vector2Int cell)
     {
-        Target target = targets[t];
-        target.connected = true;
-        targets[t] = target;
+        if (removalEffect == null) return;
+        var position = (Vector3Int)cell;
+        Sprite sprite = pathLayer.GetSprite(position);
+        GameObject visual = null;
+        if (sprite != null)
+        {
+            visual = new GameObject("Erased path");
+            visual.transform.position = pathLayer.GetCellCenterWorld(position);
+            var art = visual.AddComponent<SpriteRenderer>();
+            art.sprite = sprite;
+            art.color = pathLayer.color * pathLayer.GetColor(position);
+            var layer = pathLayer.GetComponent<TilemapRenderer>();
+            art.sortingLayerID = layer.sortingLayerID;
+            art.sortingOrder = layer.sortingOrder;
+        }
+        Instantiate(removalEffect).Play(pathLayer.GetCellCenterWorld(position), Vector2Int.one, visual);
     }
 
-    // Only blocks whose tile changed are touched, the tilemap rebuilds just those chunks.
-    private void Draw()
+    private void Hop(Vector2Int cell, float delay)
     {
-        for (int i = 0; i < drawnBlocks.Count; i++)
-        {
-            int block = drawnBlocks[i];
-            if (inNetworkStamp[block] == generation) continue;
-            drawn[block] = NotDrawn;
-            pathLayer.SetTile((Vector3Int)CellOf(block), null);
-        }
+        if (settings.layBounce <= 0f || settings.layBounceDuration <= 0f) return;
+        hops[cell] = Time.time + delay;
+        // Coroutines go on while the component is switched off between refreshes.
+        if (hopping == null) hopping = StartCoroutine(Hopping());
+    }
 
-        for (int i = 0; i < network.Count; i++)
+    private IEnumerator Hopping()
+    {
+        while (hops.Count > 0)
         {
-            int block = network[i];
-            byte mask = links[block];
-            if (drawn[block] == mask) continue;
-            drawn[block] = mask;
-            pathLayer.SetTile((Vector3Int)CellOf(block), connectTiles[mask]);
+            hopBuffer.Clear();
+            hopBuffer.AddRange(hops.Keys);
+            foreach (Vector2Int cell in hopBuffer) ApplyHop(cell);
+            yield return null;
         }
+        hopping = null;
+    }
 
-        drawnBlocks.Clear();
-        drawnBlocks.AddRange(network);
+    // Waiting pieces stay shrunk, drawn tiles are scaled about their cell's centre.
+    private void ApplyHop(Vector2Int cell)
+    {
+        float t = (Time.time - hops[cell]) / settings.layBounceDuration;
+        bool done = t >= 1f;
+        if (done) hops.Remove(cell);
+
+        var position = (Vector3Int)cell;
+        if (!pathLayer.HasTile(position)) return;
+        float scale = done ? 1f : PlaceBounce.Height(t, settings.layBounce);
+        pathLayer.SetTileFlags(position, TileFlags.None);
+        pathLayer.SetTransformMatrix(position, Matrix4x4.Scale(new Vector3(scale, scale, 1f)));
     }
 }

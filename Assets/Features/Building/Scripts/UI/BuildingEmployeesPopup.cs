@@ -14,6 +14,10 @@ public class BuildingEmployeesPopup : MonoBehaviour
     [SerializeField]
     private Image picture;
 
+    //Level of the building, under its picture
+    [SerializeField]
+    private TMP_Text level;
+
     [SerializeField]
     private TMP_Text Employees;
 
@@ -28,6 +32,12 @@ public class BuildingEmployeesPopup : MonoBehaviour
 
     [SerializeField]
     private TMP_Text hirePrice;
+
+    [Header("Banner")]
+    //Picture at the top of the dialog, chosen by the kind of building
+    [SerializeField] private Image banner;
+    [SerializeField] private CategoryBanner[] banners;
+    [SerializeField] private Sprite defaultBanner;
 
     private PlacedBuilding building;
 
@@ -100,10 +110,14 @@ public class BuildingEmployeesPopup : MonoBehaviour
         BuildingDefinition definition = building.Definition;
         int max = building.MaxEmployees;
 
-        title.text = definition.HasLevel(building.Level)
-            ? $"{definition.displayName} · Level {building.Level + 1}"
-            : definition.displayName;
+        title.text = definition.displayName;
+        if (level != null)
+        {
+            level.gameObject.SetActive(definition.HasLevel(building.Level));
+            level.text = $"Úroveň {building.Level + 1}";
+        }
         picture.sprite = definition.PictureAt(building.Level);
+        if (banner != null) banner.sprite = CategoryBanner.Find(banners, definition.category, defaultBanner);
 
         Employees.text = $"Najaté: {building.Employees} / {max}";
         hireButton.interactable = building.Employees < max;
